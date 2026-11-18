@@ -111,7 +111,7 @@
   .dt-done-meta{font-size:14px;color:var(--sub);margin-top:8px;}
   .dt-check.bad{background:var(--red);}
 
-  /* ---- Tab：商品模式 / 货道模式 ---- */
+  /* ---- Tab：商品模式 / 料仓模式 ---- */
   .ts-tabs{flex:0 0 auto;display:flex;align-items:flex-end;
     border-bottom:1px solid var(--line);margin-bottom:22px;}
   .ts-tab{height:48px;padding:0 2px;margin-right:32px;background:none;border:none;
@@ -123,7 +123,7 @@
   .ts-view{display:none;flex:1;min-height:0;}
   .ts-view.on{display:flex;flex-direction:column;}
 
-  /* ---- 货道模式：左货道按钮 + 右日志 ---- */
+  /* ---- 料仓模式：左料仓卡（4 列 × 2 行）+ 右日志 ---- */
   .sl-wrap{flex:1;display:flex;gap:32px;min-height:0;}
   .sl-left{flex:1;min-width:0;display:flex;flex-direction:column;}
 
@@ -133,24 +133,27 @@
   .sl-count{font-size:14px;color:var(--aux);}
   .sl-hint{margin-left:auto;font-size:13px;color:var(--aux);}
 
-  .sl-rows{flex:0 1 auto;min-height:0;overflow-y:auto;}
+  .sl-rows{flex:0 1 auto;min-height:0;overflow-y:auto;
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;}
   .sl-rows::-webkit-scrollbar{width:8px;}
   .sl-rows::-webkit-scrollbar-thumb{background:#D6D6D0;border-radius:4px;}
-  .sl-row{display:grid;grid-template-columns:repeat(8,1fr);gap:14px;margin-bottom:14px;}
-  .sl-row:last-child{margin-bottom:0;}
 
   .sl-panel{flex:1;min-height:0;display:flex;flex-direction:column;
     background:var(--card);border:1px solid var(--line);border-radius:6px;padding:20px;}
 
-  .sl-btn{height:84px;display:flex;flex-direction:column;align-items:center;
-    justify-content:center;gap:7px;background:var(--card);
+  /* 料仓卡：线稿图标 / 料仓名 / 物料 / 状态点 */
+  .sl-btn{height:170px;padding:0 8px;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:8px;background:var(--card);
     border:1px solid var(--line-btn);border-radius:6px;cursor:pointer;
     font-family:var(--sans);transition:background .12s ease,border-color .12s ease;}
   .sl-btn:hover{border-color:var(--ink);background:#F4F4EE;}
   .sl-btn:active{background:#ECECE7;}
-  .sl-code{font-family:var(--mono);font-size:19px;font-weight:700;
-    color:var(--ink);letter-spacing:.5px;}
-  .sl-st{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--green);}
+  .sl-ico{width:27px;height:27px;flex:0 0 27px;color:var(--sub);}
+  .sl-name{font-size:16px;font-weight:700;color:var(--ink);line-height:1.2;
+    text-align:center;letter-spacing:.2px;}
+  .sl-mat{font-size:13px;color:var(--sub);line-height:1.2;}
+  .sl-st{display:inline-flex;align-items:center;gap:5px;font-size:11px;
+    color:var(--green);margin-top:2px;}
   .sl-st i{width:6px;height:6px;border-radius:50%;background:currentColor;}
   .sl-btn.bad .sl-st{color:var(--red);}
   .sl-btn.bad:hover{border-color:var(--red);background:#FDF4F5;}
@@ -177,7 +180,8 @@
 
   .lg-row{display:flex;align-items:flex-start;gap:8px;padding:13px 18px;
     border-bottom:1px solid var(--line-soft);font-size:13px;line-height:1.5;}
-  .lg-slot{flex:0 0 40px;font-family:var(--mono);font-size:14px;font-weight:700;color:var(--ink);}
+  .lg-bin{flex:0 0 84px;font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.45;}
+  .lg-mat{flex:0 0 60px;font-size:12.5px;color:var(--sub);line-height:1.45;}
   .lg-state{flex:0 0 auto;}
   .lg-state.ok{color:var(--green);}
   .lg-state.bad{color:var(--red);}
@@ -187,11 +191,11 @@
   .lg-row.new{animation:lgIn .3s ease;}
   @keyframes lgIn{from{opacity:0;transform:translateY(-5px);}to{opacity:1;transform:none;}}
 
-  /* ---- 浮层：货道二次确认 ---- */
-  .sl-confirm{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;}
-  .sl-confirm-code{font-family:var(--mono);font-size:44px;font-weight:700;
-    letter-spacing:2px;line-height:1.1;}
-  .sl-confirm-ask{font-size:17px;font-weight:600;}
+  /* ---- 浮层：料仓二次确认 ---- */
+  .sl-confirm{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;}
+  .sl-confirm-name{font-size:30px;font-weight:700;line-height:1.2;letter-spacing:.5px;}
+  .sl-confirm-mat{font-size:16px;color:var(--sub);}
+  .sl-confirm-ask{font-size:17px;font-weight:600;margin-top:6px;}
   .sl-confirm .dt-note{text-align:center;padding-top:0;}
 </style>
 </head>
@@ -199,10 +203,10 @@
 <div class="vs-canvas">
 <div class="vs-topbar"><a class="vs-btn-line" href="coffee-01-home.html">&#8592;&nbsp;返回首页</a><div class="page-title">出货测试</div><button class="vs-btn-line" id="rec-btn" style="margin-left:auto" data-toast="本机最近 3 次出货测试均通过">测试记录</button></div>
 <main class="vs-main" style="gap:0">
-  <!-- Tab：商品模式 / 货道模式 -->
+  <!-- Tab：商品模式 / 料仓模式 -->
   <div class="ts-tabs" id="ts-tabs">
     <button class="ts-tab on" data-view="goods">商品模式</button>
-    <button class="ts-tab" data-view="slot">货道模式</button>
+    <button class="ts-tab" data-view="slot">料仓模式</button>
   </div>
 
   <!-- 视图 1：商品模式 -->
@@ -211,7 +215,7 @@
     <aside class="pr-nav">
       <div class="pr-nav-head">商品分组</div>
       <div class="pr-nav-list" id="pr-groups"></div>
-      <div class="pr-nav-foot">出货测试只驱动本机料道，不会生成订单、<br>不计入销售额与出杯量。</div>
+      <div class="pr-nav-foot">出货测试只驱动本机料仓，不会生成订单、<br>不计入销售额与出杯量。</div>
     </aside>
     <section class="pr-body">
       <div class="pr-head">
@@ -225,24 +229,24 @@
   </div>
   </div>
 
-  <!-- 视图 2：货道模式（左侧货道按钮 + 右侧日志） -->
+  <!-- 视图 2：料仓模式（左侧料仓卡 + 右侧日志） -->
   <div class="ts-view" data-view="slot">
     <div class="sl-wrap">
       <section class="sl-left">
         <div class="sl-head">
-          <div class="sl-title">货道</div>
-          <div class="sl-count" id="sl-count"></div>
-          <div class="sl-hint">点击货道 → 二次确认 → 出货</div>
+          <div class="sl-title">料仓</div>
+          <div class="sl-count" id="sl-count">共 8 个料仓</div>
+          <div class="sl-hint">点击料仓 → 二次确认 → 出货</div>
         </div>
         <div class="sl-panel">
           <div class="sl-rows" id="sl-rows"></div>
-          <div class="sl-leg">绿点 = 货道正常，红点 = 货道异常（异常货道测试会返回出货失败）。<br>每次测试都会写入右侧日志：货道号 · 货道状态 · 出货结果 · 时间。</div>
+          <div class="sl-leg">绿点 = 料仓正常，红点 = 料仓异常（异常料仓测试会返回出货失败）。<br>每次测试都会写入右侧日志：料仓 · 物料 · 出货结果 · 时间。</div>
           <div class="sl-sum">
-            <span class="g">货道正常 <b id="sl-ok">18</b></span>
+            <span class="g">料仓正常 <b id="sl-ok">7</b></span>
             <i></i>
-            <span class="r">货道异常 <b id="sl-bad">2</b></span>
+            <span class="r">料仓异常 <b id="sl-bad">1</b></span>
             <i></i>
-            <span>测试只驱动本机电机，不生成订单</span>
+            <span>测试只驱动本机料仓，不生成订单</span>
           </div>
         </div>
       </section>
@@ -330,11 +334,11 @@
   </div>
 </div>
 
-<!-- 浮层 · sl-modal：货道出货测试（二次确认 → 出货中 → 出货完成 / 出货失败） -->
+<!-- 浮层 · sl-modal：料仓出货测试（二次确认 → 出货中 → 出货完成 / 出货失败） -->
 <div class="vs-overlay" id="sl-modal">
   <div class="vs-modal" style="width:520px;">
     <div class="vs-modal-head">
-      <div class="vs-modal-title">货道出货测试</div>
+      <div class="vs-modal-title">料仓出货测试</div>
       <button class="vs-modal-close" data-close-hide>&#10005;</button>
     </div>
 
@@ -342,9 +346,10 @@
     <div class="dt-state on" data-state="confirm">
       <div class="vs-modal-body">
         <div class="sl-confirm">
-          <div class="sl-confirm-code" id="sl-code">1-1</div>
-          <div class="sl-confirm-ask" id="sl-ask">确认对该货道进行出货测试？</div>
-          <div class="dt-note" id="sl-note">测试会驱动货道电机，请确认取杯口下方无阻挡。</div>
+          <div class="sl-confirm-name" id="sl-name">水料仓</div>
+          <div class="sl-confirm-mat" id="sl-mat">水</div>
+          <div class="sl-confirm-ask" id="sl-ask">确认对该料仓进行出货测试？</div>
+          <div class="dt-note" id="sl-note">测试会驱动该料仓出料，请确认取杯口下方已放置容器。</div>
         </div>
       </div>
       <div class="md-foot">
@@ -358,7 +363,7 @@
       <div class="vs-modal-body">
         <div class="dt-run-head">
           <div class="dt-run-title">出货中</div>
-          <div class="dt-run-sub" id="sl-run-sub">货道 1-1 · 货道正常</div>
+          <div class="dt-run-sub" id="sl-run-sub">水料仓 · 水 · 正常</div>
         </div>
         <div class="dt-pct"><span id="sl-pct">0</span><i>%</i></div>
         <div class="dt-bar"><span class="dt-bar-fill" id="sl-fill"></span></div>
@@ -374,7 +379,7 @@
         <div class="dt-done">
           <div class="dt-check" id="sl-check">&#10003;</div>
           <div class="dt-done-title" id="sl-dtitle">出货完成</div>
-          <div class="dt-done-sub" id="sl-dsub">货道 1-1 · 货道正常</div>
+          <div class="dt-done-sub" id="sl-dsub">水料仓 · 水 · 正常</div>
           <div class="dt-done-meta" id="sl-dmeta">出货成功 · 已写入日志</div>
         </div>
       </div>
@@ -632,7 +637,7 @@
   });
 
   /* ============================================================
-     Tab：商品模式 / 货道模式
+     Tab：商品模式 / 料仓模式
      ============================================================ */
   var tabEls  = document.querySelectorAll('.ts-tab');
   var viewEls = document.querySelectorAll('.ts-view');
@@ -651,24 +656,52 @@
   });
 
   /* ============================================================
-     货道模式：3 层共 20 个货道 → 点击二次确认 → 出货 → 写日志
+     料仓模式：8 个料仓（水 / 杯 / 盖 / 3 粉料 / 2 咖啡豆）
+     → 点击二次确认 → 出货 → 写日志
      ============================================================ */
-  var SLOT_ROWS = [
-    ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6'],
-    ['2-1', '2-2', '2-3', '2-4', '2-5', '2-6', '2-7', '2-8'],
-    ['3-1', '3-2', '3-3', '3-4', '3-5', '3-6']
+  var BINS = [
+    { id: 'water', name: '水料仓',     mat: '水',        ico: 'water'  },
+    { id: 'cup',   name: '杯子仓',     mat: '杯子',      ico: 'cup'    },
+    { id: 'lid',   name: '杯盖仓',     mat: '杯盖',      ico: 'lid'    },
+    { id: 'p1',    name: '粉料料仓 1', mat: '可可粉',    ico: 'powder' },
+    { id: 'p2',    name: '粉料料仓 2', mat: '糖',        ico: 'powder' },
+    { id: 'p3',    name: '粉料料仓 3', mat: '奶粉',      ico: 'powder' },
+    { id: 'c1',    name: '咖啡料仓 1', mat: '咖啡豆 A',  ico: 'bean'   },
+    { id: 'c2',    name: '咖啡料仓 2', mat: '咖啡豆 B',  ico: 'bean'   }
   ];
-  /* 预置为异常（堵转/短路）的货道：测试时进度到 62% 中断并返回出货失败 */
-  var BAD_SLOT = { '1-4': '电机堵转或短路', '3-2': '电机堵转或短路' };
-  var SLOT_FAIL_AT = 62;
-  var SLOT_DUR = 1600;          /* 演示用：1.6 秒走完一次货道测试 */
+  var BIN_BY_ID = {};
+  BINS.forEach(function (b) { BIN_BY_ID[b.id] = b; });
+
+  /* 线稿图标（24 栅格 / currentColor 描边 / 1.6 线宽） */
+  var ICONS = {
+    /* 水滴 */
+    water:  '<path d="M12 3.4c3.3 3.7 5 6.4 5 8.8a5 5 0 0 1-10 0c0-2.4 1.7-5.1 5-8.8z"/>',
+    /* 纸杯：上宽下窄 + 杯口横线 */
+    cup:    '<path d="M6.6 8.8h10.8l-1.2 9.7a2 2 0 0 1-2 1.8h-4.4a2 2 0 0 1-2-1.8L6.6 8.8z"/>' +
+            '<path d="M5.4 8.8h13.2"/>',
+    /* 杯盖：扁圆弧盖 + 底盘 + 吸管 */
+    lid:    '<path d="M6 15a6 5 0 0 1 12 0"/><path d="M4.2 15h15.6"/>',
+    /* 粉料罐：窄口盖 + 罐体 + 两颗粉粒 */
+    powder: '<rect x="8.4" y="5.6" width="7.2" height="3.1" rx="1.1"/>' +
+            '<path d="M6.8 8.7h10.4v9.1a2 2 0 0 1-2 2H8.8a2 2 0 0 1-2-2V8.7z"/>' +
+            '<circle cx="10.2" cy="12.8" r=".9" fill="currentColor" stroke="none"/>' +
+            '<circle cx="13.6" cy="15.6" r=".9" fill="currentColor" stroke="none"/>',
+    /* 咖啡豆：椭圆豆体 + S 形中线 */
+    bean:   '<path d="M12 3.6c4.4 0 7.2 3.7 7.2 8.4s-2.8 8.4-7.2 8.4-7.2-3.7-7.2-8.4S7.6 3.6 12 3.6z"/>' +
+            '<path d="M12 4.6c-3 2.8-3 5.4 0 7.4s3 4.6 0 7.4"/>'
+  };
+
+  /* 预置为异常（出料超时）的料仓：测试时进度到 62% 中断并返回出货失败 */
+  var BAD_BIN = { p3: '出料超时' };
+  var BIN_FAIL_AT = 62;
+  var BIN_DUR = 1600;           /* 演示用：1.6 秒走完一次料仓测试 */
 
   /* 日志（新的在上） */
   var LOGS = [
-    { slot: '1-10', bad: true,  res: '出货失败：电机堵转或短路', t: '23:04:12' },
-    { slot: '1-9',  bad: false, res: '出货成功',                 t: '23:03:58' },
-    { slot: '2-3',  bad: false, res: '出货成功',                 t: '23:02:31' },
-    { slot: '1-2',  bad: false, res: '出货成功',                 t: '23:01:07' }
+    { bin: '粉料料仓 3', mat: '奶粉',     bad: true,  res: '出货失败：出料超时', t: '23:04:12' },
+    { bin: '咖啡料仓 1', mat: '咖啡豆 A', bad: false, res: '出货成功',           t: '23:03:58' },
+    { bin: '水料仓',     mat: '水',       bad: false, res: '出货成功',           t: '23:02:31' },
+    { bin: '杯子仓',     mat: '杯子',     bad: false, res: '出货成功',           t: '23:01:07' }
   ];
 
   var slRowsEl  = document.getElementById('sl-rows');
@@ -677,7 +710,8 @@
   var lgCountEl = document.getElementById('lg-count');
 
   var slModal   = document.getElementById('sl-modal');
-  var slCodeEl  = document.getElementById('sl-code');
+  var slNameEl  = document.getElementById('sl-name');
+  var slMatEl   = document.getElementById('sl-mat');
   var slAskEl   = document.getElementById('sl-ask');
   var slNoteEl  = document.getElementById('sl-note');
   var slRunSub  = document.getElementById('sl-run-sub');
@@ -703,23 +737,24 @@
 
   function slStop() { if (slTimer) { clearInterval(slTimer); slTimer = null; } }
 
-  /* ---------------- 渲染货道按钮 ---------------- */
-  function renderSlots() {
-    var total = 0, badN = 0;
-    slRowsEl.innerHTML = SLOT_ROWS.map(function (row) {
-      total += row.length;
-      return '<div class="sl-row">' + row.map(function (c) {
-        var bad = !!BAD_SLOT[c];
-        if (bad) badN++;
-        return '<button class="sl-btn' + (bad ? ' bad' : '') + '" data-slot="' + c +
-                 '" data-modal="#sl-modal">' +
-                 '<span class="sl-code">' + c + '</span>' +
-                 '<span class="sl-st"><i></i>' + (bad ? '货道异常' : '货道正常') + '</span>' +
-               '</button>';
-      }).join('') + '</div>';
+  /* ---------------- 渲染料仓卡 ---------------- */
+  function renderBins() {
+    var badN = 0;
+    slRowsEl.innerHTML = BINS.map(function (b) {
+      var bad = !!BAD_BIN[b.id];
+      if (bad) badN++;
+      return '<button class="sl-btn' + (bad ? ' bad' : '') + '" data-bin="' + b.id +
+               '" data-modal="#sl-modal">' +
+               '<svg class="sl-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+                 ' stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"' +
+                 ' aria-hidden="true">' + (ICONS[b.ico] || '') + '</svg>' +
+               '<span class="sl-name">' + b.name + '</span>' +
+               '<span class="sl-mat">' + b.mat + '</span>' +
+               '<span class="sl-st"><i></i>' + (bad ? '异常' : '正常') + '</span>' +
+             '</button>';
     }).join('');
-    slCountEl.textContent = SLOT_ROWS.length + ' 层 · 共 ' + total + ' 个';
-    document.getElementById('sl-ok').textContent = total - badN;
+    slCountEl.textContent = '共 ' + BINS.length + ' 个料仓';
+    document.getElementById('sl-ok').textContent = BINS.length - badN;
     document.getElementById('sl-bad').textContent = badN;
   }
 
@@ -727,9 +762,8 @@
   function renderLog(newFirst) {
     lgListEl.innerHTML = LOGS.map(function (e, i) {
       return '<div class="lg-row' + (newFirst && i === 0 ? ' new' : '') + '">' +
-               '<span class="lg-slot">' + e.slot + '</span>' +
-               '<span class="lg-state ' + (e.bad ? 'bad' : 'ok') + '">' +
-                 (e.bad ? '货道异常' : '货道正常') + '</span>' +
+               '<span class="lg-bin">' + e.bin + '</span>' +
+               '<span class="lg-mat">' + e.mat + '</span>' +
                '<span class="lg-res' + (e.bad ? ' bad' : '') + '">' + e.res + '</span>' +
                '<span class="lg-time">' + e.t + '</span>' +
              '</div>';
@@ -742,18 +776,20 @@
     if (!ev.target.closest) return;
     var b = ev.target.closest('.sl-btn');
     if (!b || !slRowsEl.contains(b)) return;
-    openSlot(b.getAttribute('data-slot'));
+    openBin(b.getAttribute('data-bin'));
   });
 
-  function openSlot(code) {
+  function openBin(id) {
     slStop();
-    slCur = code;
-    var bad = !!BAD_SLOT[code];
-    slCodeEl.textContent = code;
-    slAskEl.textContent = '确认对该货道进行出货测试？';
+    slCur = id;
+    var bin = BIN_BY_ID[id] || { name: '', mat: '' };
+    var bad = !!BAD_BIN[id];
+    slNameEl.textContent = bin.name;
+    slMatEl.textContent  = bin.mat;
+    slAskEl.textContent  = '确认对该料仓进行出货测试？';
     slNoteEl.textContent = bad
-      ? '该货道当前标记为异常，测试预计返回出货失败。'
-      : '测试会驱动货道电机，请确认取杯口下方无阻挡。';
+      ? '该料仓当前标记为异常，测试预计返回出货失败（出料超时）。'
+      : '测试会驱动该料仓出料，请确认取杯口下方已放置容器。';
     slPctEl.textContent = '0';
     slFillEl.style.width = '0%';
     setSlState('confirm');
@@ -762,7 +798,9 @@
   /* ---------------- 确定出货 → 进度 ---------------- */
   document.getElementById('sl-go').addEventListener('click', function () {
     if (!slCur) return;
-    slRunSub.textContent = '货道 ' + slCur + ' · ' + (BAD_SLOT[slCur] ? '货道异常' : '货道正常');
+    var runBin = BIN_BY_ID[slCur] || { name: '', mat: '' };
+    slRunSub.textContent = runBin.name + ' · ' + runBin.mat + ' · ' +
+                           (BAD_BIN[slCur] ? '异常' : '正常');
     slPctEl.textContent = '0';
     slFillEl.style.width = '0%';
     setSlState('running');
@@ -773,13 +811,13 @@
 
   function slTick() {
     if (!slModal.classList.contains('show')) { slStop(); return; }   /* 浮层关掉就停表 */
-    var bad = !!BAD_SLOT[slCur];
-    var pct = Math.min(100, Math.round((Date.now() - slStart) / SLOT_DUR * 100));
-    if (bad && pct > SLOT_FAIL_AT) pct = SLOT_FAIL_AT;
+    var bad = !!BAD_BIN[slCur];
+    var pct = Math.min(100, Math.round((Date.now() - slStart) / BIN_DUR * 100));
+    if (bad && pct > BIN_FAIL_AT) pct = BIN_FAIL_AT;
     slPctEl.textContent = pct;
     slFillEl.style.width = pct + '%';
 
-    if (bad && pct >= SLOT_FAIL_AT) {
+    if (bad && pct >= BIN_FAIL_AT) {
       slStop();
       setTimeout(function () {
         if (slModal.classList.contains('show')) slFinish(true);
@@ -796,28 +834,29 @@
 
   /* ---------------- 结束：写日志 + 结果态 ---------------- */
   function slFinish(bad) {
-    var code = slCur;
-    var res  = bad ? '出货失败：' + BAD_SLOT[code] : '出货成功';
+    var id  = slCur;
+    var bin = BIN_BY_ID[id] || { name: '', mat: '' };
+    var res = bad ? '出货失败：' + BAD_BIN[id] : '出货成功';
 
-    LOGS.unshift({ slot: code, bad: bad, res: res, t: nowStr() });
+    LOGS.unshift({ bin: bin.name, mat: bin.mat, bad: bad, res: res, t: nowStr() });
     renderLog(true);
 
     slCheck.className = 'dt-check' + (bad ? ' bad' : '');
     slCheck.innerHTML = bad ? '&#10005;' : '&#10003;';
     slDtitle.textContent = bad ? '出货失败' : '出货完成';
-    slDsub.textContent = '货道 ' + code + ' · ' + (bad ? '货道异常' : '货道正常');
+    slDsub.textContent = bin.name + ' · ' + bin.mat + ' · ' + (bad ? '异常' : '正常');
     slDmeta.textContent = res + ' · 已写入日志';
     setSlState('done');
   }
 
-  /* 再来一次 → 回到同一货道的二次确认 */
+  /* 再来一次 → 回到同一料仓的二次确认 */
   document.getElementById('sl-again').addEventListener('click', function () {
-    if (slCur) openSlot(slCur);
+    if (slCur) openBin(slCur);
   });
 
   renderGroups();
   renderList();
-  renderSlots();
+  renderBins();
   renderLog(false);
 })();
 </script>

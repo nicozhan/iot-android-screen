@@ -53,10 +53,23 @@
   .vm-card:hover{background:#FCFCFA;border-color:var(--line);}
   .vm-card:active{background:#F2F2ED;}
 
-  .vm-top{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+  .vm-top{flex:0 0 auto;display:flex;align-items:center;gap:10px;}
   .vm-lid{font-size:20px;font-weight:700;font-family:var(--mono);}
   .vm-tag{font-size:11px;font-weight:700;color:var(--aux);border:1px solid var(--line-btn);
-    border-radius:3px;padding:3px 7px;letter-spacing:.4px;white-space:nowrap;}
+    border-radius:3px;padding:3px 7px;letter-spacing:.4px;white-space:nowrap;margin-left:auto;}
+
+  /* ---- 料道选择框（卡片左上角） ---- */
+  .vm-check{width:22px;height:22px;flex:0 0 22px;padding:0;position:relative;cursor:pointer;
+    background:var(--card);border:1.5px solid var(--line-btn);border-radius:4px;}
+  .vm-check:hover{border-color:var(--ink);}
+  .vm-check::after{content:"";position:absolute;left:5px;top:2px;width:7px;height:12px;
+    border:2px solid #FFF;border-top:0;border-left:0;transform:rotate(45deg);opacity:0;}
+  .vm-card.selected{border-color:var(--ink);outline:1px solid var(--ink);outline-offset:-1px;}
+  .vm-card.selected .vm-check{background:var(--ink);border-color:var(--ink);}
+  .vm-card.selected .vm-check::after{opacity:1;}
+
+  .vm-sel{font-size:15px;font-weight:500;color:var(--sub);}
+  .vm-sel b{font-family:var(--mono);font-size:16px;color:var(--ink);}
 
   /* 上部：左方形图片 + 右名称/规格，撑满到库存行 */
   .vm-head{flex:1;min-height:0;display:flex;gap:12px;margin-top:10px;}
@@ -100,6 +113,8 @@
   .act-btn:hover{background:#FCFCFA;}
   .act-btn:active{background:#F0F0EC;}
   .act-btn.warn{color:var(--orange);}
+  .act-btn.is-off{color:var(--aux);border-color:var(--line);cursor:not-allowed;}
+  .act-btn.is-off:hover,.act-btn.is-off:active{background:var(--card);}
 
   /* ---- 浮层内容样式 ---- */
   .m-label{font-size:17px;font-weight:600;margin-bottom:8px;}
@@ -138,13 +153,27 @@
   .np-unit{flex:0 0 auto;font-size:22px;font-weight:700;color:var(--sub);font-family:var(--mono);}
   .np-grid{margin-bottom:4px;}
 
-  /* ---- 批处理浮层 ---- */
+  /* ---- 批量设置浮层 ---- */
   .f-label{font-size:17px;font-weight:700;color:var(--ink);margin-top:30px;}
-  .f-lanes{margin-top:12px;font-size:25px;font-weight:700;color:var(--ink);line-height:1.55;word-break:break-all;}
+  .f-lanes{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;}
+  .f-chip{font-size:15px;font-weight:600;color:var(--ink);background:var(--card);
+    border:1px solid var(--line-btn);border-radius:4px;padding:6px 10px;white-space:nowrap;}
+  .f-chip .m{color:var(--aux);font-weight:500;margin-left:6px;}
+  .f-count{font-size:14px;font-weight:500;color:var(--sub);margin-left:6px;}
+  .f-groups .f-label{margin-top:26px;}
+  .f-groups .stepper{width:460px;margin-bottom:0;}
+  .f-gcount{font-size:14px;font-weight:500;color:var(--sub);margin-left:8px;}
+  .f-hint{font-size:14px;color:var(--aux);margin-top:14px;}
   .step-btn{width:64px;height:48px;border:1px solid var(--line-btn);border-radius:4px;background:var(--card);font-size:22px;color:var(--ink);cursor:pointer;font-family:var(--mono);flex:0 0 64px;}
   .step-btn:hover{background:#FCFCFA;}
   .step-val{font-size:30px;font-weight:700;font-family:var(--mono);cursor:pointer;}
-  .f-total{margin-top:28px;font-size:19px;font-weight:700;color:var(--ink);}
+  .f-total{margin-top:18px;font-size:19px;font-weight:700;color:var(--ink);line-height:1.55;}
+  /* 批量设置 · 日期设置（忽略 / 按保质期时长 / 按生产日期） */
+  .bm-shelf{margin-top:26px;}
+  .bm-shelf .m-radios{gap:32px;margin-bottom:0;}
+  .bm-shelf .m-input-row{margin-top:16px;margin-bottom:0;width:460px;}   /* 与上方分组步进器同宽 */
+  .bm-shelf .m-expire{margin-top:12px;}
+  .m-input-row[hidden]{display:none;}   /* .m-input-row 自带 display:flex，会盖掉原生 [hidden] */
 </style>
 </head>
 <body>
@@ -163,7 +192,7 @@
     </div>
 
     <div class="vm-toolbar">
-      <span class="vm-count">共 8 个料道</span>
+      <span class="vm-count">共 8 个料道<span class="vm-sel" id="vm-sel" hidden> · 已选 <b>0</b> 个</span></span>
       <div class="vm-tools">
         <button class="tool-btn" data-menu="#sort-menu">&#8645;&nbsp;<span id="sort-label">料道顺序</span><span class="chev">&#9662;</span></button>
         <div class="vs-menu sort-menu" id="sort-menu">
@@ -179,7 +208,7 @@
     <div class="vm-grid">
       <!-- L1 咖啡豆 · 粉料 1000g -->
       <div class="vm-card low" data-modal="#restock-modal" data-unit="g" data-cap="1000" data-cur="210" data-add="790" data-sku="CF-2101" data-sales="86">
-        <div class="vm-top"><span class="vm-lid">L1</span><span class="vm-tag">粉料 · g</span></div>
+        <div class="vm-top"><button class="vm-check" type="button" data-check aria-label="选择 L1" aria-pressed="false"></button><span class="vm-lid">L1</span><span class="vm-tag">粉料 · g</span></div>
         <div class="vm-head">
           <div class="vm-img">物料图片</div>
           <div class="vm-meta">
@@ -194,7 +223,7 @@
 
       <!-- L2 奶粉 · 粉料 1000g -->
       <div class="vm-card" data-modal="#restock-modal" data-unit="g" data-cap="1000" data-cur="380" data-add="620" data-sku="MP-1055" data-sales="74">
-        <div class="vm-top"><span class="vm-lid">L2</span><span class="vm-tag">粉料 · g</span></div>
+        <div class="vm-top"><button class="vm-check" type="button" data-check aria-label="选择 L2" aria-pressed="false"></button><span class="vm-lid">L2</span><span class="vm-tag">粉料 · g</span></div>
         <div class="vm-head">
           <div class="vm-img">物料图片</div>
           <div class="vm-meta">
@@ -209,7 +238,7 @@
 
       <!-- L3 糖 · 粉料 1000g -->
       <div class="vm-card" data-modal="#restock-modal" data-unit="g" data-cap="1000" data-cur="620" data-add="380" data-sku="SG-3011" data-sales="58">
-        <div class="vm-top"><span class="vm-lid">L3</span><span class="vm-tag">粉料 · g</span></div>
+        <div class="vm-top"><button class="vm-check" type="button" data-check aria-label="选择 L3" aria-pressed="false"></button><span class="vm-lid">L3</span><span class="vm-tag">粉料 · g</span></div>
         <div class="vm-head">
           <div class="vm-img">物料图片</div>
           <div class="vm-meta">
@@ -224,7 +253,7 @@
 
       <!-- L4 抹茶粉 · 粉料 1000g -->
       <div class="vm-card" data-modal="#restock-modal" data-unit="g" data-cap="1000" data-cur="450" data-add="550" data-sku="MT-4412" data-sales="32">
-        <div class="vm-top"><span class="vm-lid">L4</span><span class="vm-tag">粉料 · g</span></div>
+        <div class="vm-top"><button class="vm-check" type="button" data-check aria-label="选择 L4" aria-pressed="false"></button><span class="vm-lid">L4</span><span class="vm-tag">粉料 · g</span></div>
         <div class="vm-head">
           <div class="vm-img">物料图片</div>
           <div class="vm-meta">
@@ -239,7 +268,7 @@
 
       <!-- L5 可可粉 · 粉料 1000g -->
       <div class="vm-card low" data-modal="#restock-modal" data-unit="g" data-cap="1000" data-cur="180" data-add="820" data-sku="CC-4471" data-sales="26">
-        <div class="vm-top"><span class="vm-lid">L5</span><span class="vm-tag">粉料 · g</span></div>
+        <div class="vm-top"><button class="vm-check" type="button" data-check aria-label="选择 L5" aria-pressed="false"></button><span class="vm-lid">L5</span><span class="vm-tag">粉料 · g</span></div>
         <div class="vm-head">
           <div class="vm-img">物料图片</div>
           <div class="vm-meta">
@@ -254,7 +283,7 @@
 
       <!-- L6 糖浆 · 液体 1000ml -->
       <div class="vm-card" data-modal="#restock-modal" data-unit="ml" data-cap="1000" data-cur="640" data-add="360" data-sku="SY-3320" data-sales="48">
-        <div class="vm-top"><span class="vm-lid">L6</span><span class="vm-tag">液体 · ml</span></div>
+        <div class="vm-top"><button class="vm-check" type="button" data-check aria-label="选择 L6" aria-pressed="false"></button><span class="vm-lid">L6</span><span class="vm-tag">液体 · ml</span></div>
         <div class="vm-head">
           <div class="vm-img">物料图片</div>
           <div class="vm-meta">
@@ -269,7 +298,7 @@
 
       <!-- L7 牛奶 · 液体 1000ml -->
       <div class="vm-card low" data-modal="#restock-modal" data-unit="ml" data-cap="1000" data-cur="120" data-add="880" data-sku="MK-8865" data-sales="112">
-        <div class="vm-top"><span class="vm-lid">L7</span><span class="vm-tag">液体 · ml</span></div>
+        <div class="vm-top"><button class="vm-check" type="button" data-check aria-label="选择 L7" aria-pressed="false"></button><span class="vm-lid">L7</span><span class="vm-tag">液体 · ml</span></div>
         <div class="vm-head">
           <div class="vm-img">物料图片</div>
           <div class="vm-meta">
@@ -284,7 +313,7 @@
 
       <!-- L8 果味糖浆 · 液体 1000ml -->
       <div class="vm-card" data-modal="#restock-modal" data-unit="ml" data-cap="1000" data-cur="760" data-add="240" data-sku="FL-1198" data-sales="19">
-        <div class="vm-top"><span class="vm-lid">L8</span><span class="vm-tag">液体 · ml</span></div>
+        <div class="vm-top"><button class="vm-check" type="button" data-check aria-label="选择 L8" aria-pressed="false"></button><span class="vm-lid">L8</span><span class="vm-tag">液体 · ml</span></div>
         <div class="vm-head">
           <div class="vm-img">物料图片</div>
           <div class="vm-meta">
@@ -301,7 +330,7 @@
     <div class="vm-footer">
         <div class="vm-sum" id="vm-sum"></div>
         <div class="vm-acts">
-          <button class="act-btn" data-modal="#batch-modal">多选</button>
+          <button class="act-btn is-off" id="batch-btn" data-modal="#batch-modal" aria-disabled="true">批量设置</button>
           <button class="act-btn" data-modal="#fill-all">全部补满</button>
           <button class="act-btn warn" data-modal="#clear-all">全部清空</button>
         </div>
@@ -428,32 +457,43 @@
     </div>
   </div>
 
-<!-- 浮层 · batch-modal（批处理：示例选中 L1 / L2 / L3 三个粉料料道） -->
-<div class="vs-overlay" id="batch-modal" data-lanes="3" data-unit="g">
-    <div class="vs-modal" style="width:750px;">
-      <div class="vs-modal-head">批处理<span class="vs-modal-close" data-close-hide>&#10005;</span></div>
+<!-- 浮层 · batch-modal（批量设置：按选中料道生成，按物料单位分组配置补货量） -->
+<div class="vs-overlay" id="batch-modal">
+    <div class="vs-modal" style="width:780px;">
+      <div class="vs-modal-head">批量设置<span class="vs-modal-close" data-close-hide>&#10005;</span></div>
       <div class="vs-modal-body">
-        <div class="f-label">选择的料道</div>
-        <div class="f-lanes">L1; L2; L3（3 个料道 · 粉料）</div>
+        <div class="f-label">选择的料道<span class="f-count" id="bm-count">0 个料道</span></div>
+        <div class="f-lanes" id="bm-lanes"></div>
 
-        <div class="f-label">补货量</div>
-        <div class="stepper">
-          <button class="step-btn" aria-label="减少" data-step="-">&minus;</button>
-          <div class="st-num-wrap">
-            <span class="step-val" data-modal-stack data-modal="#restock-numpad">500</span>
-            <span class="st-unit" data-u-unit>g</span>
+        <div class="f-groups" id="bm-groups"></div>
+
+        <div class="f-hint">默认取所选料道的最小建议补货量，可逐组调整。</div>
+        <div class="f-total" id="bm-total">总计：0</div>
+
+        <div class="m-shelf bm-shelf">
+          <div class="m-label">日期设置</div>
+          <div class="m-radios" id="bm-dates">
+            <label class="vs-radio on" data-bd="skip"><span class="dot"></span>忽略</label>
+            <label class="vs-radio" data-bd="shelf"><span class="dot"></span>按保质期时长</label>
+            <label class="vs-radio" data-bd="prod"><span class="dot"></span>按生产日期</label>
           </div>
-          <button class="step-btn" aria-label="增加" data-step="+">+</button>
+          <div class="m-input-row" data-bd-row="shelf" hidden>
+            <div class="m-dur">24</div>
+            <div class="m-unit-select"><span>小时</span><span class="chev">&#9662;</span></div>
+          </div>
+          <div class="m-input-row" data-bd-row="prod" hidden>
+            <div class="m-date">选择生产日期</div>
+            <div class="m-days"><span>几天后到期</span><span class="num">3</span><span>天</span></div>
+          </div>
+          <div class="m-expire" id="bm-expire">选择「忽略」时不设置保质期，仅补货</div>
         </div>
-
-        <div class="f-total">总计补货量：1500 g（3 个料道 × 500 g）</div>
       </div>
       <div class="md-foot">
         <button class="md-btn md-btn-line" data-close-hide>取消</button>
         <button class="md-btn md-btn-pink" data-modal-stack data-modal="#remove-one">下架</button>
         <button class="md-btn md-btn-orange" data-modal-stack data-modal="#clear-one">清空</button>
         <button class="md-btn md-btn-green" data-modal-stack data-modal="#fill-one">补满</button>
-        <button class="md-btn md-btn-dark" data-close-all data-toast="批量补货成功">确认补货</button>
+        <button class="md-btn md-btn-dark" data-close-all data-toast="批量补货成功" data-batch-ok>确认补货</button>
       </div>
     </div>
   </div>
@@ -580,9 +620,175 @@
   });
 })();
 
-/* ---- 单位联动：料道卡（g / ml）→ 补货浮层 / 数字键盘 / 批处理 ---- */
+/* ---- 料道多选 + 批量设置（勾选 → 批量设置 → 二次配置浮层） ---- */
 (function(){
-  var ctx = { unit:'g', cap:1000, cur:0, add:0 };
+  var grid  = document.querySelector('.vm-grid');
+  var btn   = document.getElementById('batch-btn');
+  var selEl = document.getElementById('vm-sel');
+  var lanesEl  = document.getElementById('bm-lanes');
+  var groupsEl = document.getElementById('bm-groups');
+  var totalEl  = document.getElementById('bm-total');
+  var countEl  = document.getElementById('bm-count');
+  var dateGrp  = document.getElementById('bm-dates');
+  var expireEl = document.getElementById('bm-expire');
+  if (!grid || !btn) return;
+
+  var MAT = { g:'粉料', ml:'液体' };
+  var ACT = { '#fill-one':'补满', '#clear-one':'清空', '#remove-one':'下架' };
+  var SKIP_TXT = '选择「忽略」时不设置保质期，仅补货';
+  var BD_TXT  = { shelf:'到期时间：2027/09/04 14:30', prod:'预计到期日：2027/09/04' };
+
+  function cards(){ return Array.prototype.slice.call(grid.querySelectorAll('.vm-card')); }
+  function picked(){ return cards().filter(function(c){ return c.classList.contains('selected'); }); }
+  function lidOf(c){ return ((c.querySelector('.vm-lid') || {}).textContent || '').trim(); }
+  function nameOf(c){ return ((c.querySelector('.vm-name') || {}).textContent || '').trim(); }
+  function unitOf(c){ return c.getAttribute('data-unit') || 'g'; }
+  function addOf(c){ return +c.getAttribute('data-add') || 0; }
+  function fmt(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function toast(m){ if (window.VS && window.VS.toast) window.VS.toast(m); }
+
+  /* 按单位分组：g（粉料）/ ml（液体），保持选中顺序 */
+  function byUnit(items){
+    var map = {}, order = [];
+    items.forEach(function(c){
+      var u = unitOf(c);
+      if (!map[u]) { map[u] = []; order.push(u); }
+      map[u].push(c);
+    });
+    return { map:map, order:order };
+  }
+
+  function syncBar(){
+    var n = picked().length;
+    selEl.hidden = (n === 0);
+    selEl.innerHTML = ' · 已选 <b>' + n + '</b> 个';
+    btn.classList.toggle('is-off', n === 0);
+    btn.setAttribute('aria-disabled', n === 0 ? 'true' : 'false');
+  }
+
+  function groupHtml(unit, items){
+    var min = items.reduce(function(m, c){ return Math.min(m, addOf(c)); }, Infinity);
+    if (!isFinite(min)) min = 0;
+    return '<div class="f-group" data-grp="' + unit + '" data-n="' + items.length + '">' +
+      '<div class="f-label">补货量 · ' + (MAT[unit] || '') + '料道（' + unit + '）' +
+        '<span class="f-gcount">' + items.length + ' 个</span></div>' +
+      '<div class="stepper">' +
+        '<button class="step-btn" data-step="-" aria-label="减少">&minus;</button>' +
+        '<div class="st-num-wrap">' +
+          '<span class="step-val" data-modal-stack data-modal="#restock-numpad">' + min + '</span>' +
+          '<span class="st-unit">' + unit + '</span>' +
+        '</div>' +
+        '<button class="step-btn" data-step="+" aria-label="增加">+</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* 日期设置：忽略（默认）/ 按保质期时长 / 按生产日期 —— 互斥交给引擎，这里只管明细行与提示 */
+  function setBd(kind){
+    if (dateGrp) dateGrp.querySelectorAll('.vs-radio').forEach(function(r){
+      r.classList.toggle('on', r.getAttribute('data-bd') === kind);
+    });
+    document.querySelectorAll('#batch-modal [data-bd-row]').forEach(function(row){
+      row.hidden = (row.getAttribute('data-bd-row') !== kind);
+    });
+    if (expireEl) expireEl.textContent = BD_TXT[kind] || SKIP_TXT;
+  }
+
+  /* 渲染选中料道 + 每个单位一条步进器 */
+  function render(){
+    var items = picked(), g = byUnit(items);
+    countEl.textContent = items.length + ' 个料道';
+    lanesEl.innerHTML = items.map(function(c){
+      return '<span class="f-chip">' + lidOf(c) + ' · ' + nameOf(c) +
+        '<span class="m">' + unitOf(c) + '</span></span>';
+    }).join('');
+    groupsEl.innerHTML = g.order.map(function(u){ return groupHtml(u, g.map[u]); }).join('');
+    setBd('skip');               /* 每次打开都复位为「忽略」 */
+    totals();
+  }
+
+  function totals(){
+    var items = picked(), g = byUnit(items);
+    var lines = g.order.map(function(u){
+      var box = groupsEl.querySelector('.f-group[data-grp="' + u + '"]');
+      var el  = box && box.querySelector('.step-val');
+      var v   = el ? (parseInt(el.textContent.replace(/[^\d]/g, ''), 10) || 0) : 0;
+      var n   = g.map[u].length;
+      return fmt(v * n) + ' ' + u + '（' + n + ' 个 × ' + fmt(v) + ' ' + u + '）';
+    });
+    totalEl.textContent = lines.length ? '总计补货量：' + lines.join('；') : '总计补货量：0';
+  }
+
+  window.__BATCH = { render:render, totals:totals, picked:picked, setBd:setBd };
+
+  /* 日期设置：只切明细行与到期提示（互斥由引擎处理） */
+  if (dateGrp) dateGrp.addEventListener('click', function(e){
+    var r = e.target && e.target.closest ? e.target.closest('.vs-radio') : null;
+    if (!r) return;
+    setBd(r.getAttribute('data-bd'));
+  });
+
+  /* 勾选：拦在卡片的 data-modal 之前（否则会先打开补货浮层） */
+  document.addEventListener('click', function(e){
+    if (!e.target.closest) return;
+    var box = e.target.closest('.vm-check');
+    if (!box) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var card = box.closest('.vm-card');
+    if (!card) return;
+    var on = card.classList.toggle('selected');
+    box.setAttribute('aria-pressed', on ? 'true' : 'false');
+    syncBar();
+  }, true);
+
+  /* 批量设置：未勾选只提示；勾选后按选中料道生成二次配置浮层 */
+  document.addEventListener('click', function(e){
+    if (!e.target.closest || !e.target.closest('#batch-btn')) return;
+    if (!picked().length) {
+      e.preventDefault();
+      e.stopPropagation();
+      toast('请先勾选料道');
+      return;
+    }
+    render();
+  }, true);
+
+  /* 批量场景下，单料道确认文案换成「所选 N 个料道」 */
+  Object.keys(ACT).forEach(function(sel){
+    document.addEventListener('click', function(e){
+      if (!e.target.closest) return;
+      var trig = e.target.closest('[data-modal="' + sel + '"]');
+      if (!trig) return;
+      var body = document.querySelector(sel + ' .vs-modal-body');
+      if (!body) return;
+      body.textContent = trig.closest('#batch-modal')
+        ? '确定将所选 ' + picked().length + ' 个料道的物料「' + ACT[sel] + '」吗？'
+        : '确定将此料道的物料「' + ACT[sel] + '」吗？';
+    }, true);
+  });
+
+  /* 确认补货后清空选择 */
+  document.addEventListener('click', function(e){
+    if (!e.target.closest || !e.target.closest('[data-batch-ok]')) return;
+    setTimeout(function(){
+      cards().forEach(function(c){
+        c.classList.remove('selected');
+        var b = c.querySelector('.vm-check');
+        if (b) b.setAttribute('aria-pressed', 'false');
+      });
+      syncBar();
+    }, 0);
+  });
+
+  syncBar();
+})();
+
+/* ---- 单位联动：料道卡（g / ml）→ 补货浮层 / 数字键盘 / 批量设置 ---- */
+(function(){
+  var ctx = { unit:'g', cap:1000, cur:0, add:0, label:'L1 咖啡豆' };
+  var MATB = { g:'粉料料道', ml:'液体料道' };
+  var batchGrp = null;            /* 批量设置里正在编辑的「单位分组」 */
   function intOf(el){ return parseInt(((el && el.textContent) || '').replace(/[^\d]/g, ''), 10) || 0; }
   function pinned(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
 
@@ -591,23 +797,14 @@
     document.querySelectorAll('[data-u-cur]').forEach(function(el){ el.textContent = ctx.cur + ' ' + ctx.unit; });
     document.querySelectorAll('[data-u-after]').forEach(function(el){ el.textContent = after + ' / ' + ctx.cap + ' ' + ctx.unit; });
     document.querySelectorAll('[data-u-unit]').forEach(function(el){
-      if (el.closest('#batch-modal')) return;      /* 批处理的单位自成一套 */
+      if (el.closest('#batch-modal')) return;      /* 批量设置的单位按分组自成一套 */
       el.textContent = ctx.unit;
     });
     document.querySelectorAll('#restock-modal .st-num, #shelf-date-modal .st-num').forEach(function(el){ el.textContent = ctx.add; });
   }
 
   function paintBatch(){
-    var b = document.getElementById('batch-modal');
-    if (!b) return;
-    var vEl = b.querySelector('.step-val');
-    if (!vEl) return;
-    var unit = b.getAttribute('data-unit') || 'g';
-    var cnt = +b.getAttribute('data-lanes') || 3;
-    var v = intOf(vEl);
-    b.querySelectorAll('[data-u-unit]').forEach(function(el){ el.textContent = unit; });
-    var total = b.querySelector('.f-total');
-    if (total) total.textContent = '总计补货量：' + (v * cnt) + ' ' + unit + '（' + cnt + ' 个料道 × ' + v + ' ' + unit + '）';
+    if (window.__BATCH) window.__BATCH.totals();
   }
 
   /* 点料道卡：读取该料道单位 / 容量 / 当前量 / 建议补货量 */
@@ -619,6 +816,8 @@
     ctx.cap  = +card.getAttribute('data-cap') || 1000;
     ctx.cur  = +card.getAttribute('data-cur') || 0;
     ctx.add  = +card.getAttribute('data-add') || 0;
+    ctx.label = [((card.querySelector('.vm-lid') || {}).textContent || '').trim(),
+                 ((card.querySelector('.vm-name') || {}).textContent || '').trim()].join(' ').trim();
     document.querySelectorAll('#restock-numpad .np-display').forEach(function(el){ el.textContent = ctx.add; });
     paint();
   });
@@ -633,10 +832,10 @@
       paint();
       return;
     }
-    if (e.target.closest('#batch-modal')) paintBatch();
+    if (e.target.closest('#batch-modal')) setTimeout(paintBatch, 0);   /* 引擎随后才改数字，延后一拍读 */
   });
 
-  /* 唤起数字键盘时，用当前步进值 + 单位刷新键盘显示（批处理则取批处理的值） */
+  /* 唤起数字键盘时，用当前步进值 + 单位刷新键盘显示（批量设置则取所在分组的值） */
   document.addEventListener('click', function(e){
     if (!e.target.closest) return;
     var trig = e.target.closest('[data-modal="#restock-numpad"]');
@@ -644,15 +843,24 @@
     var batch = trig.closest('#batch-modal');
     var val, unit;
     if (batch) {
-      val = intOf(batch.querySelector('.step-val'));
-      unit = batch.getAttribute('data-unit') || 'g';
+      batchGrp = trig.closest('.f-group');
+      val = intOf(batchGrp && batchGrp.querySelector('.step-val'));
+      unit = batchGrp ? batchGrp.getAttribute('data-grp') : 'g';
     } else {
+      batchGrp = null;
       var host = trig.closest('#restock-modal, #shelf-date-modal');
       val = intOf(host && host.querySelector('.st-num'));
       unit = ctx.unit;
     }
     document.querySelectorAll('#restock-numpad .np-display').forEach(function(el){ el.textContent = val; });
     document.querySelectorAll('#restock-numpad [data-u-unit]').forEach(function(el){ el.textContent = unit; });
+    /* 键盘标题跟随来源：单个料道 → 料道名；批量 → 分组名 */
+    var head = document.querySelector('#restock-numpad [data-fill-lane]');
+    if (head) {
+      head.textContent = (batch && batchGrp)
+        ? '补货量 · ' + (MATB[unit] || '料道') + '（' + (+batchGrp.getAttribute('data-n') || 1) + ' 个）'
+        : '补货量 · ' + ctx.label;
+    }
   });
 
   /* 数字键盘「确定」→ 回写补货量 */
@@ -663,7 +871,7 @@
     var bm = document.getElementById('batch-modal');
     var bmOpen = bm && bm.classList.contains('show');
     if (bmOpen) {
-      var sv = bm.querySelector('.step-val');
+      var sv = (batchGrp || bm).querySelector('.step-val');
       if (sv) sv.textContent = v;
       paintBatch();
       return;

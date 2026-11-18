@@ -50,11 +50,28 @@
   
   .cl-radio-row{display:flex;flex-direction:column;gap:18px;}
   
-  .cl-btn{flex:1;height:56px;border-radius:4px;font-size:17px;font-weight:600;font-family:var(--sans);cursor:pointer;}
-  
-  .cl-btn-line{background:var(--card);border:1px solid var(--line-btn);color:var(--ink);}
-  
-  .cl-btn-dark{background:var(--dark);border:1px solid var(--dark);color:#FFF;}
+  /* 浮层底部操作区：统一走全站 md-foot / md-btn 范式（右对齐、12px 间距、28px 内缩） */
+  .md-foot{align-items:center;padding:2px 28px 28px;}
+  .md-foot .md-btn{min-width:104px;}
+  .md-foot .md-btn-dark,.md-foot .md-btn-red{min-width:132px;}
+  .md-foot .md-btn-line:active{background:#F2F2EE;}
+  .md-foot .md-btn-dark:active{background:#000000;}
+  .md-foot .md-btn-red:hover{background:#C40025;border-color:#C40025;}
+  .md-foot .md-btn-red:active{background:#B0001F;border-color:#B0001F;}
+  .md-foot.is-center{justify-content:center;}
+  .md-foot.is-center .md-btn{min-width:200px;}
+
+  /* 弹窗正文：块间留白（引擎共享 .vs-modal-body 默认无纵向间距） */
+  .vs-modal-body.is-stack{display:flex;flex-direction:column;gap:22px;padding-top:22px;}
+  .vs-modal-body.is-progress{display:flex;flex-direction:column;gap:14px;padding-top:24px;}
+
+  /* 整机清洗确认：三项前置条件成组 */
+  .cl-confirm-title{font-size:20px;font-weight:700;}
+  .cl-confirm-sub{font-size:14px;color:var(--sub);margin-top:8px;}
+  .cl-confirm-box{
+    margin-top:18px;padding:16px 18px;border-radius:6px;
+    background:var(--bg);border:1px solid var(--line-soft);
+  }
   
   .cl-radio-inline{display:flex;gap:48px;}
   
@@ -86,7 +103,9 @@
   
   .cl-warn{font-size:14px;color:var(--orange);font-weight:600;}
   
-  .cl-stop-btn{width:240px;height:56px;background:var(--card);border:1px solid var(--red);border-radius:4px;color:var(--red);font-size:17px;font-weight:600;font-family:var(--sans);cursor:pointer;}
+  .cl-progress-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;}
+  
+  .cl-progress-meta{display:flex;align-items:center;justify-content:space-between;gap:16px;}
 </style>
 </head>
 <body data-page-node-id="sloFmfB5e2W326xMB7lDVR">
@@ -152,7 +171,7 @@
 <div class="vs-overlay" id="strategy-remind">
     <div class="vs-modal" style="width:560px">
       <div class="vs-modal-head">清洗策略</div>
-      <div class="vs-modal-body">
+      <div class="vs-modal-body is-stack">
         <div>
           <div class="vs-m-label">清洗方式</div>
           <div class="cl-radio-row">
@@ -161,9 +180,9 @@
           </div>
         </div>
       </div>
-      <div class="vs-modal-foot">
-        <button class="cl-btn cl-btn-line" data-close-hide>取消</button>
-        <button class="cl-btn cl-btn-dark" data-close-all data-toast="策略已保存">确定</button>
+      <div class="md-foot">
+        <button class="md-btn md-btn-line" data-close-hide>取消</button>
+        <button class="md-btn md-btn-dark" data-close-all data-toast="策略已保存">确定</button>
       </div>
     </div>
   </div>
@@ -172,7 +191,7 @@
 <div class="vs-overlay" id="strategy-timer">
     <div class="vs-modal" style="width:560px">
       <div class="vs-modal-head">清洗策略</div>
-      <div class="vs-modal-body">
+      <div class="vs-modal-body is-stack">
         <div>
           <div class="vs-m-label">清洗方式</div>
           <div class="cl-radio-row">
@@ -193,9 +212,9 @@
         </div>
         <div class="cl-next">下次清洗：还剩 <span class="mono">48</span> 小时</div>
       </div>
-      <div class="vs-modal-foot">
-        <button class="cl-btn cl-btn-line" data-close-hide>取消</button>
-        <button class="cl-btn cl-btn-dark" data-close-all data-toast="策略已保存">确定</button>
+      <div class="md-foot">
+        <button class="md-btn md-btn-line" data-close-hide>取消</button>
+        <button class="md-btn md-btn-dark" data-close-all data-toast="策略已保存">确定</button>
       </div>
     </div>
   </div>
@@ -204,7 +223,7 @@
 <div class="vs-overlay" id="strategy-cups">
     <div class="vs-modal" style="width:560px">
       <div class="vs-modal-head">清洗策略</div>
-      <div class="vs-modal-body">
+      <div class="vs-modal-body is-stack">
         <div>
           <div class="vs-m-label">清洗方式</div>
           <div class="cl-radio-row">
@@ -225,9 +244,9 @@
         </div>
         <div class="cl-next">下次清洗：还剩 <span class="mono">100</span> 杯</div>
       </div>
-      <div class="vs-modal-foot">
-        <button class="cl-btn cl-btn-line" data-close-hide>取消</button>
-        <button class="cl-btn cl-btn-dark" data-close-all data-toast="策略已保存">确定</button>
+      <div class="md-foot">
+        <button class="md-btn md-btn-line" data-close-hide>取消</button>
+        <button class="md-btn md-btn-dark" data-close-all data-toast="策略已保存">确定</button>
       </div>
     </div>
   </div>
@@ -237,17 +256,19 @@
     <div class="vs-modal" style="width:560px">
       <div class="vs-modal-head">整机清洗</div>
       <div class="vs-modal-body">
-        <div style="font-size:20px;font-weight:700;">准备开始清洗</div>
-        <div style="font-size:15px;color:var(--sub);">请确认：</div>
-        <div class="cl-check-list">
-          <div class="cl-check-item"><span class="bullet">·</span>机器处于可维护状态</div>
-          <div class="cl-check-item"><span class="bullet">·</span>已准备清洗液</div>
-          <div class="cl-check-item"><span class="bullet">·</span>清洗过程中请勿操作机器</div>
+        <div class="cl-confirm-title">准备开始清洗</div>
+        <div class="cl-confirm-sub">请确认：</div>
+        <div class="cl-confirm-box">
+          <div class="cl-check-list">
+            <div class="cl-check-item"><span class="bullet">·</span>机器处于可维护状态</div>
+            <div class="cl-check-item"><span class="bullet">·</span>已准备清洗液</div>
+            <div class="cl-check-item"><span class="bullet">·</span>清洗过程中请勿操作机器</div>
+          </div>
         </div>
       </div>
-      <div class="vs-modal-foot">
-        <button class="cl-btn cl-btn-line" data-close-hide>取消</button>
-        <button class="cl-btn cl-btn-dark" data-modal-stack data-modal="#clean-progress">开始清洗</button>
+      <div class="md-foot">
+        <button class="md-btn md-btn-line" data-close-hide>取消</button>
+        <button class="md-btn md-btn-dark" data-modal-stack data-modal="#clean-progress">开始清洗</button>
       </div>
     </div>
   </div>
@@ -256,15 +277,19 @@
 <div class="vs-overlay" id="clean-progress">
     <div class="vs-modal" style="width:560px">
       <div class="vs-modal-head">整机清洗</div>
-      <div class="vs-modal-body">
-        <div class="cl-step">正在清洗 <span class="mono">② / ⑤</span></div>
-        <div class="cl-task">冲洗冲泡器</div>
+      <div class="vs-modal-body is-progress">
+        <div class="cl-progress-head">
+          <div class="cl-task">冲洗冲泡器</div>
+          <div class="cl-step">正在清洗 <span class="mono">② / ⑤</span></div>
+        </div>
         <div class="cl-progress"><div class="cl-progress-bar"></div></div>
-        <div class="cl-pct">60%</div>
-        <div class="cl-warn">请勿操作机器</div>
+        <div class="cl-progress-meta">
+          <span class="cl-pct">60%</span>
+          <span class="cl-warn">请勿操作机器</span>
+        </div>
       </div>
-      <div class="vs-modal-foot">
-        <button class="cl-stop-btn" data-close-all data-toast="已停止清洗">停止</button>
+      <div class="md-foot is-center">
+        <button class="md-btn md-btn-red" data-close-all data-toast="已停止清洗">停止清洗</button>
       </div>
     </div>
   </div>

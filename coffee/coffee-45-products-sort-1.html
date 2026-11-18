@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=1280">
-<title>VendSolution · 商品排序</title>
+<title>VendSolution · 商品分组 &amp; 标签</title>
 <link rel="stylesheet" href="../shared/style.css">
 <style>
 
@@ -13,21 +13,37 @@
   .pr-nav{width:300px;flex:0 0 300px;background:var(--card);border:1px solid var(--line);
     border-radius:6px;display:flex;flex-direction:column;overflow:hidden;}
 
-  .pr-nav-head{height:56px;flex:0 0 56px;display:flex;align-items:center;padding:0 20px;
-    font-size:15px;color:var(--aux);border-bottom:1px solid var(--line-soft);}
+  .pr-nav-list{flex:1;min-height:0;overflow-y:auto;padding:4px 0 8px;}
 
-  .pr-nav-list{flex:1;min-height:0;overflow-y:auto;padding:6px 0;}
+  /* 段标签：商品分组 / 标签 */
+  .pr-sec{height:38px;display:flex;align-items:center;padding:0 18px;margin-top:6px;
+    font-size:12px;font-weight:700;letter-spacing:.8px;color:var(--aux);
+    border-top:1px solid var(--line-soft);}
+  .pr-sec:first-child{margin-top:0;border-top:none;}
 
-  /* 分组行：名称 / 数量 / ≡ / ↑ / ↓ —— 可整组拖动，也可用箭头一步一步挪 */
-  .pr-g{display:flex;align-items:center;gap:6px;width:100%;height:64px;
-    padding:0 12px 0 17px;background:none;border:none;border-left:3px solid transparent;
-    font-family:var(--sans);font-size:17px;font-weight:400;color:var(--sub);
+  /* 行：名称 / 数量 / 眼睛 / ≡ / ↑ / ↓ —— 可整段拖动，也可用箭头一步一步挪 */
+  .pr-g{display:flex;align-items:center;gap:5px;width:100%;height:64px;
+    padding:0 10px 0 17px;background:none;border:none;border-left:3px solid transparent;
+    font-family:var(--sans);font-size:16px;font-weight:400;color:var(--sub);
     text-align:left;cursor:pointer;user-select:none;}
   .pr-g:hover{background:#FAFAF7;}
   .pr-g-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .pr-g .n{font-family:var(--mono);font-size:14px;color:var(--aux);flex:0 0 auto;}
   .pr-g.on{background:#ECECE7;border-left-color:var(--ink);color:var(--ink);font-weight:700;}
   .pr-g.on .n{color:var(--sub);}
+
+  /* 系统项（无分组 / 无标签）：可选中、可隐藏，但没有拖动与升降 */
+  .pr-g.is-sys .pr-g-name{color:var(--aux);}
+  .pr-g.is-sys.on .pr-g-name{color:var(--ink);}
+
+  /* 眼睛：开 / 关（关闭=该项不在点单页显示） */
+  .pr-eye{width:28px;height:28px;flex:0 0 28px;display:flex;align-items:center;justify-content:center;
+    padding:0;background:none;border:none;border-radius:4px;color:var(--sub);cursor:pointer;}
+  .pr-eye:hover{background:#E6E6E1;color:var(--ink);}
+  .pr-eye svg{width:18px;height:18px;}
+  .pr-g.off .pr-eye{color:var(--aux);}
+  .pr-g.off .pr-g-name,.pr-g.off .n{color:var(--aux);opacity:.55;}
+  .pr-g.off.on .pr-g-name{color:var(--aux);}
 
   /* ≡ 拖拽把手 + ↑↓ 逐位移动按钮 */
   .pr-act{display:flex;gap:4px;flex:0 0 auto;}
@@ -38,10 +54,10 @@
   .pr-mv:active{background:#E6E6E1;}
   .pr-mv:disabled{opacity:.3;cursor:not-allowed;background:var(--card);
     color:var(--aux);border-color:var(--line-soft);}
-  .pr-g .pr-mv{width:30px;height:30px;flex:0 0 30px;font-size:14px;}
-  .pr-g .pr-handle{width:28px;height:28px;flex:0 0 28px;font-size:19px;border-radius:4px;}
+  .pr-g .pr-mv{width:26px;height:26px;flex:0 0 26px;font-size:13px;}
+  .pr-g .pr-handle{width:26px;height:26px;flex:0 0 26px;font-size:18px;border-radius:4px;}
 
-  /* 分组行的拖拽落点提示 */
+  /* 行的拖拽落点提示 */
   .pr-g.dragging{opacity:.35;}
   .pr-g.drop-before{box-shadow:inset 0 2px 0 var(--ink);}
   .pr-g.drop-after{box-shadow:inset 0 -2px 0 var(--ink);}
@@ -55,6 +71,10 @@
     border-bottom:1px solid var(--line-soft);margin-bottom:18px;}
   .pr-title{font-size:22px;font-weight:700;}
   .pr-count{font-size:14px;color:var(--aux);}
+  /* 该项被眼睛关掉时，右侧标题旁给一个「已隐藏」标记 */
+  .pr-hid{display:none;font-size:12px;font-weight:700;color:var(--orange);
+    border:1px solid currentColor;border-radius:3px;padding:2px 7px;}
+  .pr-hid.on{display:inline-block;}
   .pr-hint{margin-left:auto;font-size:13px;color:var(--aux);display:flex;align-items:baseline;gap:14px;}
   .pr-dirty{display:none;color:var(--red);font-weight:700;}
   .pr-dirty.on{display:inline;}
@@ -99,17 +119,17 @@
 </head>
 <body>
 <div class="vs-canvas">
-<div class="vs-topbar"><a class="vs-btn-line" href="coffee-01-home.html">&#8592;&nbsp;返回首页</a><div class="page-title">商品排序</div><button class="vs-btn-line" style="margin-left:auto" id="save-btn" data-toast="已保存排序">保存</button></div>
+<div class="vs-topbar"><a class="vs-btn-line" href="coffee-01-home.html">&#8592;&nbsp;返回首页</a><div class="page-title">商品分组 &amp; 标签</div><button class="vs-btn-line" style="margin-left:auto" id="save-btn" data-toast="已保存排序">保存</button></div>
 <main class="vs-main" style="gap:0">
   <div class="pr-wrap">
     <aside class="pr-nav">
-      <div class="pr-nav-head">商品分组</div>
-      <div class="pr-nav-list" id="pr-groups"></div>
-      <div class="pr-nav-foot">分组顺序与分组内顺序都会影响点单页的显示：可用 ↑ ↓ 一步一位微调，也可拖动 ≡ 直接挪。</div>
+      <div class="pr-nav-list" id="pr-nav"></div>
+      <div class="pr-nav-foot">分组 / 标签的先后决定点单页的展示顺序：↑ ↓ 一步一位微调，拖动 ≡ 可整段挪。点眼睛可隐藏，隐藏后点单页不显示该项。</div>
     </aside>
     <section class="pr-body">
       <div class="pr-head">
         <div class="pr-title" id="pr-title">经典咖啡</div>
+        <span class="pr-hid" id="pr-hid">已隐藏</span>
         <div class="pr-count" id="pr-count"></div>
         <div class="pr-hint">
           <span class="pr-dirty" id="pr-dirty">顺序已修改 · 未保存</span>
@@ -125,63 +145,112 @@
 
 <script>
 (function () {
-  /* ---------------- 数据（与价格管理 42 同一批商品） ---------------- */
+  /* ---------------- 数据（与价格管理 42 同一批商品；补了标签与「无分组」样例） ---------------- */
   var GROUPS = [
-    { id: 'classic', name: '经典咖啡' },
-    { id: 'hot',     name: '热饮' },
-    { id: 'milk',    name: '奶茶' },
-    { id: 'ice',     name: '冰饮' },
-    { id: 'tea',     name: '茶饮' }
+    { id: 'classic', name: '经典咖啡', hidden: false },
+    { id: 'hot',     name: '热饮',     hidden: false },
+    { id: 'milk',    name: '奶茶',     hidden: false },
+    { id: 'ice',     name: '冰饮',     hidden: false },
+    { id: 'tea',     name: '茶饮',     hidden: false }
   ];
 
-  /* 数组顺序即展示顺序：同一分组内的相对先后可被拖动修改 */
+  /* 标签与分组并列：同一批商品可同时在多个标签里 */
+  var TAGS = [
+    { id: 'winter', name: '冬季特惠', hidden: false },
+    { id: 'promo',  name: '限时促销', hidden: false },
+    { id: 'new',    name: '爆款新品', hidden: false }
+  ];
+
+  /* 两个系统桶：不属于任何分组 / 不属于任何标签 */
+  var SYS_G = 'nogroup', SYS_T = 'notag';
+  var SYS = {
+    nogroup: { name: '无分组', hidden: false },
+    notag:   { name: '无标签', hidden: false }
+  };
+
+  /* 数组顺序即展示顺序：同一条列表内的相对先后可被拖动修改 */
   var PRODUCTS = [
-    { sku: 'SKU-CL-01', name: '拿铁咖啡',     group: 'classic', skus: 12 },
-    { sku: 'SKU-CL-02', name: '卡布奇诺',     group: 'classic', skus: 12 },
-    { sku: 'SKU-CL-03', name: '美式咖啡',     group: 'classic', skus: 10 },
-    { sku: 'SKU-CL-04', name: '摩卡',         group: 'classic', skus: 11 },
-    { sku: 'SKU-CL-05', name: '澳白',         group: 'classic', skus: 8 },
-    { sku: 'SKU-CL-06', name: '浓缩',         group: 'classic', skus: 9 },
-    { sku: 'SKU-CL-07', name: '燕麦拿铁',     group: 'classic', skus: 12 },
-    { sku: 'SKU-CL-08', name: '香草拿铁',     group: 'classic', skus: 12 },
+    { sku: 'SKU-CL-01', name: '拿铁咖啡',     group: 'classic', skus: 12, tags: ['promo'] },
+    { sku: 'SKU-CL-02', name: '卡布奇诺',     group: 'classic', skus: 12, tags: [] },
+    { sku: 'SKU-CL-03', name: '美式咖啡',     group: 'classic', skus: 10, tags: [] },
+    { sku: 'SKU-CL-04', name: '摩卡',         group: 'classic', skus: 11, tags: [] },
+    { sku: 'SKU-CL-05', name: '澳白',         group: 'classic', skus: 8,  tags: [] },
+    { sku: 'SKU-CL-06', name: '浓缩',         group: 'classic', skus: 9,  tags: [] },
+    { sku: 'SKU-CL-07', name: '燕麦拿铁',     group: 'classic', skus: 12, tags: ['new'] },
+    { sku: 'SKU-CL-08', name: '香草拿铁',     group: 'classic', skus: 12, tags: [] },
 
-    { sku: 'SKU-HT-01', name: '热巧克力',     group: 'hot', skus: 6 },
-    { sku: 'SKU-HT-02', name: '热牛奶',       group: 'hot', skus: 5 },
-    { sku: 'SKU-HT-03', name: '姜茶',         group: 'hot', skus: 5 },
-    { sku: 'SKU-HT-04', name: '桂圆红枣茶',   group: 'hot', skus: 6 },
-    { sku: 'SKU-HT-05', name: '热抹茶拿铁',   group: 'hot', skus: 8 },
-    { sku: 'SKU-HT-06', name: '热红茶',       group: 'hot', skus: 5 },
+    { sku: 'SKU-HT-01', name: '热巧克力',     group: 'hot', skus: 6, tags: ['winter'] },
+    { sku: 'SKU-HT-02', name: '热牛奶',       group: 'hot', skus: 5, tags: [] },
+    { sku: 'SKU-HT-03', name: '姜茶',         group: 'hot', skus: 5, tags: ['winter'] },
+    { sku: 'SKU-HT-04', name: '桂圆红枣茶',   group: 'hot', skus: 6, tags: ['winter'] },
+    { sku: 'SKU-HT-05', name: '热抹茶拿铁',   group: 'hot', skus: 8, tags: ['new'] },
+    { sku: 'SKU-HT-06', name: '热红茶',       group: 'hot', skus: 5, tags: [] },
 
-    { sku: 'SKU-MT-01', name: '珍珠奶茶',     group: 'milk', skus: 9 },
-    { sku: 'SKU-MT-02', name: '芝士奶盖茶',   group: 'milk', skus: 9 },
-    { sku: 'SKU-MT-03', name: '黑糖奶茶',     group: 'milk', skus: 8 },
-    { sku: 'SKU-MT-04', name: '港式奶茶',     group: 'milk', skus: 7 },
-    { sku: 'SKU-MT-05', name: '芋泥啵啵奶茶', group: 'milk', skus: 9 },
+    { sku: 'SKU-MT-01', name: '珍珠奶茶',     group: 'milk', skus: 9, tags: ['promo'] },
+    { sku: 'SKU-MT-02', name: '芝士奶盖茶',   group: 'milk', skus: 9, tags: [] },
+    { sku: 'SKU-MT-03', name: '黑糖奶茶',     group: 'milk', skus: 8, tags: [] },
+    { sku: 'SKU-MT-04', name: '港式奶茶',     group: 'milk', skus: 7, tags: [] },
+    { sku: 'SKU-MT-05', name: '芋泥啵啵奶茶', group: 'milk', skus: 9, tags: ['new'] },
 
-    { sku: 'SKU-IC-01', name: '冰美式',       group: 'ice', skus: 10 },
-    { sku: 'SKU-IC-02', name: '冰拿铁',       group: 'ice', skus: 10 },
-    { sku: 'SKU-IC-03', name: '气泡柠檬水',   group: 'ice', skus: 6 },
+    { sku: 'SKU-IC-01', name: '冰美式',       group: 'ice', skus: 10, tags: ['promo'] },
+    { sku: 'SKU-IC-02', name: '冰拿铁',       group: 'ice', skus: 10, tags: [] },
+    { sku: 'SKU-IC-03', name: '气泡柠檬水',   group: 'ice', skus: 6,  tags: [] },
 
-    { sku: 'SKU-TE-01', name: '茉莉绿茶',     group: 'tea', skus: 5 },
-    { sku: 'SKU-TE-02', name: '白桃乌龙',     group: 'tea', skus: 6 },
-    { sku: 'SKU-TE-03', name: '桂花乌龙',     group: 'tea', skus: 6 },
-    { sku: 'SKU-TE-04', name: '鲜柠红茶',     group: 'tea', skus: 5 }
+    { sku: 'SKU-TE-01', name: '茉莉绿茶',     group: 'tea', skus: 5, tags: [] },
+    { sku: 'SKU-TE-02', name: '白桃乌龙',     group: 'tea', skus: 6, tags: ['new'] },
+    { sku: 'SKU-TE-03', name: '桂花乌龙',     group: 'tea', skus: 6, tags: [] },
+    { sku: 'SKU-TE-04', name: '鲜柠红茶',     group: 'tea', skus: 5, tags: [] },
+
+    /* 未分组：只在「无分组」里出现 */
+    { sku: 'SKU-NG-01', name: '栗子拿铁',     group: null, skus: 6, tags: ['winter'] },
+    { sku: 'SKU-NG-02', name: '桂花酒酿拿铁', group: null, skus: 5, tags: ['winter', 'promo'] }
   ];
 
   /* ---------------- 状态 ---------------- */
-  var cur = 'classic';
+  var cur = { type: 'group', id: 'classic' };
   var dirty = false;
 
-  var groupsEl = document.getElementById('pr-groups');
+  var navEl    = document.getElementById('pr-nav');
   var listEl   = document.getElementById('pr-list');
   var emptyEl  = document.getElementById('pr-empty');
   var titleEl  = document.getElementById('pr-title');
   var countEl  = document.getElementById('pr-count');
   var dirtyEl  = document.getElementById('pr-dirty');
+  var hidEl    = document.getElementById('pr-hid');
 
   /* ---------------- 工具 ---------------- */
-  function rowsOf(id) {
-    return PRODUCTS.filter(function (p) { return p.group === id; });
+  function arrOf(type) { return type === 'tag' ? TAGS : GROUPS; }
+  function idxIn(arr, id) {
+    for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return i;
+    return -1;
+  }
+  function objOf(type, id) {
+    if (type !== 'group' && type !== 'tag') return null;
+    var arr = arrOf(type);
+    for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i];
+    return null;
+  }
+  function nameOf(type, id) {
+    var o = objOf(type, id);
+    return o ? o.name : (SYS[type] ? SYS[type].name : '');
+  }
+  function isHidden(type, id) {
+    var o = objOf(type, id);
+    if (o) return !!o.hidden;
+    return !!(SYS[type] && SYS[type].hidden);
+  }
+  /* 当前选中项的商品集合：分组 / 标签 / 无分组 / 无标签 四种口径 */
+  function itemsOf(type, id) {
+    if (type === 'group')   return PRODUCTS.filter(function (p) { return p.group === id; });
+    if (type === 'tag')     return PRODUCTS.filter(function (p) { return p.tags.indexOf(id) >= 0; });
+    if (type === 'nogroup') return PRODUCTS.filter(function (p) { return !p.group; });
+    return PRODUCTS.filter(function (p) { return !p.tags || !p.tags.length; });
+  }
+  function countOf(type, id) { return itemsOf(type, id).length; }
+  function isCur(type, id) { return cur.type === type && cur.id === id; }
+  function groupNameOf(p) {
+    var g = objOf('group', p.group);
+    return g ? g.name : '无分组';
   }
   function idxOf(sku) {
     for (var i = 0; i < PRODUCTS.length; i++) if (PRODUCTS[i].sku === sku) return i;
@@ -191,22 +260,22 @@
     dirty = !!on;
     dirtyEl.classList.toggle('on', dirty);
   }
+  function toast(m) { if (window.VS && window.VS.toast) window.VS.toast(m); }
 
-  /* 组内移动：把 fromSku 插到 toSku 前（before=true）或后 */
+  /* 列表内移动：把 fromSku 插到 toSku 前（before=true）或后 */
   function moveTo(fromSku, toSku, before) {
     if (fromSku === toSku) return false;
     var fi = idxOf(fromSku), ti = idxOf(toSku);
     if (fi < 0 || ti < 0) return false;
-    if (PRODUCTS[fi].group !== PRODUCTS[ti].group) return false;
     var p = PRODUCTS.splice(fi, 1)[0];
     ti = idxOf(toSku);
     PRODUCTS.splice(before ? ti : ti + 1, 0, p);
     return true;
   }
 
-  /* 商品逐位移动：dir=-1 上移一位，dir=+1 下移一位（只在本分组内） */
+  /* 商品逐位移动：dir=-1 上移一位，dir=+1 下移一位（只在本列表内） */
   function stepProduct(sku, dir) {
-    var list = rowsOf(cur);
+    var list = itemsOf(cur.type, cur.id);
     var i = -1;
     for (var k = 0; k < list.length; k++) if (list[k].sku === sku) i = k;
     var j = i + dir;
@@ -216,28 +285,25 @@
     return true;
   }
 
-  /* 分组工具 */
-  function gIdxOf(id) {
-    for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].id === id) return i;
-    return -1;
-  }
-  function stepGroup(id, dir) {
-    var i = gIdxOf(id), j = i + dir;
-    if (i < 0 || j < 0 || j >= GROUPS.length) return false;
-    var t = GROUPS[i]; GROUPS[i] = GROUPS[j]; GROUPS[j] = t;
+  /* 分组 / 标签的先后 */
+  function stepNav(type, id, dir) {
+    var arr = arrOf(type), i = idxIn(arr, id), j = i + dir;
+    if (i < 0 || j < 0 || j >= arr.length) return false;
+    var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
     return true;
   }
-  function moveGroupTo(fromId, toId, before) {
+  function moveNav(type, fromId, toId, before) {
     if (fromId === toId) return false;
-    var fi = gIdxOf(fromId), ti = gIdxOf(toId);
+    var arr = arrOf(type);
+    var fi = idxIn(arr, fromId), ti = idxIn(arr, toId);
     if (fi < 0 || ti < 0) return false;
-    var g = GROUPS.splice(fi, 1)[0];
-    ti = gIdxOf(toId);
-    GROUPS.splice(before ? ti : ti + 1, 0, g);
+    var g = arr.splice(fi, 1)[0];
+    ti = idxIn(arr, toId);
+    arr.splice(before ? ti : ti + 1, 0, g);
     return true;
   }
 
-  /* ---------------- 渲染 ---------------- */
+  /* ---------------- 渲染：左栏（商品分组 + 标签） ---------------- */
   function arrowBtns(upOff, downOff) {
     return '<span class="pr-act">' +
              '<button class="pr-mv" data-mv="up" title="上移"' + (upOff ? ' disabled' : '') + '>&#8593;</button>' +
@@ -245,26 +311,70 @@
            '</span>';
   }
 
-  function renderGroups() {
-    var st = groupsEl.scrollTop;
-    groupsEl.innerHTML = GROUPS.map(function (g, i) {
-      return '<div class="pr-g' + (g.id === cur ? ' on' : '') + '" data-g="' + g.id + '" draggable="true">' +
-               '<span class="pr-g-name">' + g.name + '</span>' +
-               '<span class="n">' + rowsOf(g.id).length + '</span>' +
-               '<span class="pr-handle" title="拖动排序">&#8801;</span>' +
-               arrowBtns(i === 0, i === GROUPS.length - 1) +
-             '</div>';
+  /* 眼睛：开=显示，关=隐藏（叉掉的眼睛） */
+  function eyeIcon(off) {
+    var s = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+    if (!off) {
+      s += '<path d="M2.4 12S5.8 6.2 12 6.2 21.6 12 21.6 12 18.2 17.8 12 17.8 2.4 12 2.4 12Z"/>' +
+           '<circle cx="12" cy="12" r="3"/>';
+    } else {
+      s += '<path d="M3 3l18 18"/>' +
+           '<path d="M10.6 6.4A9.9 9.9 0 0 1 12 6.2c6.2 0 9.6 5.8 9.6 5.8a16.4 16.4 0 0 1-3.3 4.1"/>' +
+           '<path d="M6.3 8.1A16.2 16.2 0 0 0 2.4 12S5.8 17.8 12 17.8a9.6 9.6 0 0 0 3.5-.6"/>' +
+           '<path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
+    }
+    return s + '</svg>';
+  }
+
+  function rowHtml(type, id, name, opt) {
+    opt = opt || {};
+    var off = isHidden(type, id);
+    var cls = 'pr-g' + (isCur(type, id) ? ' on' : '') + (off ? ' off' : '') + (opt.sys ? ' is-sys' : '');
+    var h = '<div class="' + cls + '" data-type="' + type + '" data-id="' + id + '"' +
+            (opt.drag ? ' draggable="true"' : '') + '>' +
+              '<span class="pr-g-name">' + name + '</span>' +
+              '<span class="n">' + countOf(type, id) + '</span>';
+    if (opt.drag) h += '<span class="pr-handle" title="拖动排序">&#8801;</span>' + arrowBtns(opt.upOff, opt.downOff);
+    /* 眼睛固定在行尾：有拖动/升降的路与系统路都对齐到同一条右边线 */
+    h += '<button class="pr-eye" data-eye type="button" aria-pressed="' + (off ? 'false' : 'true') +
+           '" title="' + (off ? '显示' : '隐藏') + '">' + eyeIcon(off) + '</button>';
+    return h + '</div>';
+  }
+
+  function renderNav() {
+    var st = navEl.scrollTop;
+    var h = '<div class="pr-sec">商品分组</div>';
+    h += GROUPS.map(function (g, i) {
+      return rowHtml('group', g.id, g.name, { drag: true, upOff: i === 0, downOff: i === GROUPS.length - 1 });
     }).join('');
-    groupsEl.scrollTop = st;
+    h += rowHtml('nogroup', SYS_G, SYS.nogroup.name, { sys: true });
+    h += '<div class="pr-sec">标签</div>';
+    h += TAGS.map(function (t, i) {
+      return rowHtml('tag', t.id, t.name, { drag: true, upOff: i === 0, downOff: i === TAGS.length - 1 });
+    }).join('');
+    h += rowHtml('notag', SYS_T, SYS.notag.name, { sys: true });
+    navEl.innerHTML = h;
+    navEl.scrollTop = st;
+  }
+
+  /* ---------------- 渲染：右侧商品列表 ---------------- */
+  function emptyText() {
+    if (cur.type === 'group')   return '该分组暂无商品';
+    if (cur.type === 'tag')     return '该标签暂无商品';
+    if (cur.type === 'nogroup') return '没有未分组的商品';
+    return '没有未打标签的商品';
   }
 
   function renderList(keepScroll) {
     var st = keepScroll ? listEl.scrollTop : 0;
-    var list = rowsOf(cur);
-    var g = GROUPS.filter(function (x) { return x.id === cur; })[0];
+    var list = itemsOf(cur.type, cur.id);
+    var showGroup = cur.type === 'tag' || cur.type === 'notag';   /* 只在分组会变的时候标出所属分组 */
 
-    titleEl.textContent = g ? g.name : '全部商品';
+    titleEl.textContent = nameOf(cur.type, cur.id);
+    hidEl.classList.toggle('on', isHidden(cur.type, cur.id));
     countEl.textContent = list.length + ' 件商品';
+    emptyEl.textContent = emptyText();
 
     listEl.innerHTML = list.map(function (p, i) {
       return '<div class="pm-row pr-row" draggable="true" data-sku="' + p.sku + '">' +
@@ -272,7 +382,8 @@
                '<div class="pm-thumb">商品图片</div>' +
                '<div class="pr-info">' +
                  '<div class="pm-name">' + p.name + '</div>' +
-                 '<div class="pr-sub">' + p.sku + ' · ' + p.skus + ' 个SKU</div>' +
+                 '<div class="pr-sub">' + p.sku + (showGroup ? ' · ' + groupNameOf(p) : '') +
+                   ' · ' + p.skus + ' 个SKU</div>' +
                '</div>' +
                '<a class="pr-sublink" href="coffee-49-products-sort-5.html">SKU 排序 &#8250;</a>' +
                '<span class="pr-handle" title="拖动排序">&#8801;</span>' +
@@ -285,24 +396,42 @@
     listEl.scrollTop = st;
   }
 
-  /* ---------------- 交互：切分组 / 分组箭头升降 ---------------- */
-  groupsEl.addEventListener('click', function (ev) {
+  /* ---------------- 交互：左栏（点行切换 / 眼睛开关 / ↑↓） ---------------- */
+  navEl.addEventListener('click', function (ev) {
     var row = ev.target.closest ? ev.target.closest('.pr-g') : null;
     if (!row) return;
+    var type = row.getAttribute('data-type');
+    var id   = row.getAttribute('data-id');
+
+    /* 眼睛：只切显隐，不改变当前选中 */
+    var eye = ev.target.closest('.pr-eye');
+    if (eye) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      var o = objOf(type, id);
+      var nowOff;
+      if (o) { o.hidden = !o.hidden; nowOff = o.hidden; }
+      else { SYS[type].hidden = !SYS[type].hidden; nowOff = SYS[type].hidden; }
+      renderNav();
+      renderList(true);
+      toast((nowOff ? '已隐藏「' : '已显示「') + nameOf(type, id) + '」');
+      return;
+    }
+
+    /* ↑↓：只挪分组 / 标签的先后 */
     var mv = ev.target.closest('.pr-mv');
     if (mv) {
       ev.preventDefault();
       if (mv.disabled) return;
-      if (stepGroup(row.getAttribute('data-g'), mv.getAttribute('data-mv') === 'up' ? -1 : 1)) {
+      if (stepNav(type, id, mv.getAttribute('data-mv') === 'up' ? -1 : 1)) {
         markDirty(true);
-        renderGroups();
+        renderNav();
       }
       return;
     }
-    cur = row.getAttribute('data-g');
-    groupsEl.querySelectorAll('.pr-g').forEach(function (b) {
-      b.classList.toggle('on', b === row);
-    });
+
+    cur = { type: type, id: id };
+    renderNav();
     renderList();
   });
 
@@ -320,7 +449,7 @@
     }
   });
 
-  /* ---------------- 交互：拖动排序（组内） ---------------- */
+  /* ---------------- 交互：拖动排序（组内 / 标签内） ---------------- */
   var dragEl = null;
   var dropEl = null;
   var dropBefore = true;
@@ -383,33 +512,42 @@
     clearMarks();
   });
 
-  /* ---------------- 交互：拖动排序（分组的先后） ---------------- */
+  /* ---------------- 交互：拖动排序（分组 / 标签的先后，不能跨段） ---------------- */
   var gDragEl = null, gDropEl = null, gDropBefore = true;
 
   function clearGroupMarks() {
-    groupsEl.querySelectorAll('.pr-g').forEach(function (r) {
+    navEl.querySelectorAll('.pr-g').forEach(function (r) {
       r.classList.remove('dragging', 'drop-before', 'drop-after');
     });
     gDropEl = null;
   }
 
-  groupsEl.addEventListener('dragstart', function (e) {
+  function sameDraggable(row) {
+    return row && row.getAttribute('draggable') &&
+           row.getAttribute('data-type') === gDragEl.getAttribute('data-type');
+  }
+
+  navEl.addEventListener('dragstart', function (e) {
     var row = e.target.closest ? e.target.closest('.pr-g') : null;
-    if (!row) return;
+    if (!row || !row.getAttribute('draggable')) return;
     gDragEl = row;
     row.classList.add('dragging');
     if (e.dataTransfer) {
       try {
         e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', row.getAttribute('data-g'));
+        e.dataTransfer.setData('text/plain', row.getAttribute('data-id'));
       } catch (err) {}
     }
   });
 
-  groupsEl.addEventListener('dragover', function (e) {
+  navEl.addEventListener('dragover', function (e) {
     if (!gDragEl) return;
     var row = e.target.closest ? e.target.closest('.pr-g') : null;
-    if (!row || row === gDragEl) { clearGroupMarks(); gDragEl.classList.add('dragging'); return; }
+    if (!row || row === gDragEl || !sameDraggable(row)) {
+      clearGroupMarks();
+      gDragEl.classList.add('dragging');
+      return;
+    }
     e.preventDefault();
     if (e.dataTransfer) { try { e.dataTransfer.dropEffect = 'move'; } catch (err) {} }
 
@@ -425,20 +563,22 @@
     row.classList.toggle('drop-after', !gDropBefore);
   });
 
-  groupsEl.addEventListener('drop', function (e) {
+  navEl.addEventListener('drop', function (e) {
     if (!gDragEl) return;
     var row = e.target.closest ? e.target.closest('.pr-g') : null;
     e.preventDefault();
-    if (row && row !== gDragEl) {
-      var moved = moveGroupTo(gDragEl.getAttribute('data-g'), row.getAttribute('data-g'), gDropBefore);
+    if (row && row !== gDragEl && sameDraggable(row)) {
+      var moved = moveNav(gDragEl.getAttribute('data-type'),
+                          gDragEl.getAttribute('data-id'),
+                          row.getAttribute('data-id'), gDropBefore);
       if (moved) markDirty(true);
     }
     gDragEl = null;
     clearGroupMarks();
-    renderGroups();
+    renderNav();
   });
 
-  groupsEl.addEventListener('dragend', function () {
+  navEl.addEventListener('dragend', function () {
     gDragEl = null;
     clearGroupMarks();
   });
@@ -448,7 +588,7 @@
     if (dirty) markDirty(false);
   });
 
-  renderGroups();
+  renderNav();
   renderList();
 })();
 </script>
