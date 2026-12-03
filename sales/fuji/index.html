@@ -1,0 +1,3713 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- 首帧语言：样式生效前把 <html lang> 定到实际语言，避免中文界面先按日文字形渲染一帧 -->
+  <script>
+    (function () {
+      var map = { ja: "ja", zh: "zh-CN", en: "en", ko: "ko", fr: "fr", vi: "vi", th: "th" };
+      var lang = null;
+      try {
+        var requested = new URLSearchParams(window.location.search).get("lang");
+        lang = map[requested] || map[localStorage.getItem("fujiLanguage")] || null;
+      } catch (error) {
+        console.warn("首帧语言读取失败。", error);
+      }
+      if (lang) document.documentElement.lang = lang;
+      // 首帧模式标记：避免「一件无配置」模式下购物车先闪一帧
+      // URL 参数优先，其次读同一标签页保存的模式；新会话默认仍是购物车模式
+      var modeParam = new URLSearchParams(window.location.search).get("mode");
+      var savedMode = null;
+      try { savedMode = sessionStorage.getItem("fujiSalesMode"); } catch (e) {}
+      if (modeParam ? modeParam === "direct" : savedMode === "direct") {
+        document.documentElement.dataset.mode = "direct";
+      }
+      // 首帧购物车标记：购物车关掉时右下角按钮与侧栏都不该先闪一帧
+      // URL 参数 ?cart=off 优先，其次读同一标签页保存的开关；新会话默认开启
+      var cartParam = new URLSearchParams(window.location.search).get("cart");
+      var savedCart = null;
+      try { savedCart = sessionStorage.getItem("fujiCartEnabled"); } catch (e) {}
+      var cartOff = cartParam === "off" ? true : cartParam === "on" ? false : savedCart === "off";
+      if (cartOff) {
+        document.documentElement.dataset.cart = "off";
+      }
+    })();
+  </script>
+
+  <!-- 设备配置引导：读取 setup.html 保存的档位，决定排版标记与根字号基准 -->
+  <script>
+    (function () {
+      var KEY = "fujiDevice";
+      var root = document.documentElement;
+      var device = null;
+      try {
+        var raw = localStorage.getItem(KEY);
+        if (raw) device = JSON.parse(raw);
+      } catch (error) {
+        console.warn("设备配置读取失败。", error);
+      }
+
+      // 与 setup.html 中的推断逻辑保持一致
+      function layoutForWidth(width) {
+        if (width >= 2200) return "l27";
+        if (width >= 1280) return "m21";
+        return "s10";
+      }
+
+      var mode = device && device.mode ? device.mode : "auto";
+      var layout = null;
+      var base = null;
+
+      if (mode === "preset" && device.layout) {
+        layout = device.layout;
+      } else if (mode === "custom" && device.w > 0 && device.h > 0) {
+        layout = layoutForWidth(device.w);
+        base = Math.min(device.w / 120, device.h / 67.5);
+      } else {
+        mode = "auto";
+        layout = layoutForWidth(window.innerWidth);
+      }
+
+      root.dataset.deviceMode = mode;
+      root.dataset.deviceLayout = layout;
+      window.FUJI_DEVICE = { mode: mode, layout: layout };
+
+      // 自定义分辨率：把根字号钳到该基准对应的设计字号，且不超过真实视口允许的尺寸
+      if (base && base > 0) {
+        var style = document.createElement("style");
+        style.textContent =
+          'html[data-device-mode="custom"]{font-size:max(12px,min(' +
+          base.toFixed(3) + 'px,100vw / 120,100vh / 67.5));}';
+        document.head.appendChild(style);
+      }
+    })();
+  </script>
+  <title>Fuji Beverage Vending UI</title>
+  <style>
+    :root {
+      --bg: #f4f7fa;
+      --surface: #ffffff;
+      /* 商品卡单层背景：上浅下白，无分界线，透明底饮品直接落在上面 */
+      --card-surface: linear-gradient(180deg, #f4f8fb 0%, #ffffff 68%);
+      --surface-2: #eef5fa;
+      --border: #e4ebf0;
+      --text: #102d43;
+      --text-2: #6c7e8c;
+      --accent: #0877c9;
+      --accent-dark: #075b9e;
+      --accent-deep: #064b83;
+      --accent-weak: #e8f4fd;
+      --danger: #8a9aa6;
+      --radius: 0.875rem;
+      --radius-sm: 0.5rem;
+      --status-h: 3.5rem;
+      --header-h: 6.5rem;
+      --pager-h: 4rem;
+      --grid-gap: 0.75rem;
+      /* 广告海报原始比例 848×1855（assets/ad-poster-*.jpg）；广告栏按此比例贴合，不再留左右底衬 */
+      --ad-poster-w: 848;
+      --ad-poster-h: 1855;
+      --ad-max-w: 62.5rem; /* 1000 设计像素，超大屏封顶 */
+    }
+
+    /* ===== 视口等比缩放基准 =====
+       设计稿 1920×1080，1rem = 16 设计像素。
+       根字号随视口按 min(宽比, 高比) 缩放，所有尺寸（rem）随之等比变化，
+       因此在 10 吋平板、27 吋大屏上看起来完全一致，只是整体放大/缩小。 */
+    html {
+      font-size: min(100vw / 120, 100vh / 67.5);
+      font-size: min(100vw / 120, 100dvh / 67.5);
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+    @media (orientation: landscape) {
+      /* 横屏时给字号一个下限：小屏（10 吋平板）上文字不会等比缩到看不清，改为版面更紧凑 */
+      html { font-size: max(12px, min(100vw / 120, 100vh / 67.5)); }
+      html { font-size: max(12px, min(100vw / 120, 100dvh / 67.5)); }
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { margin: 0; min-width: 47.5rem; }
+
+    body {
+      color: var(--text);
+      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, var(--font-cjk), sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* 统一字体：拉丁固定 SF Pro / Segoe UI；CJK 随文档语言切换，避免同一流程内跳字 */
+    :root { --font-cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC"; }
+    html[lang="ja"] { --font-cjk: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Meiryo", "PingFang SC"; }
+    html[lang="ko"] { --font-cjk: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Nanum Gothic", "PingFang SC"; }
+    /* 泰文有上下叠标，单独给一支栈；行高另放一点，避免堆叠标被裁切 */
+    html[lang="th"] { --font-cjk: "Noto Sans Thai", "Thonburi", "Leelawadee UI", "Sukhumvit Set", "Tahoma", "PingFang SC"; }
+    html[lang="th"] body { line-height: 1.35; }
+
+
+    button { font: inherit; }
+    button, [role="switch"] { -webkit-tap-highlight-color: transparent; }
+    button:focus-visible { outline: 0.1875rem solid rgba(8, 119, 201, .28); outline-offset: 0.1875rem; }
+    .hidden { display: none !important; }
+
+    .vending-app {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      min-height: 40rem;
+      overflow: hidden;
+    }
+
+    .status-bar {
+      z-index: 30;
+      display: flex;
+      flex: 0 0 var(--status-h);
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.5rem;
+      padding: 0 1.75rem;
+      border-bottom: 0.0625rem solid #dae5ee;
+      color: #4a6478;
+      background: #e9eff5;
+      font-size: 0.8125rem;
+      letter-spacing: .01em;
+    }
+
+    .status-left, .status-right, .status-item, .demo-control {
+      display: flex;
+      align-items: center;
+    }
+
+    .status-left, .status-right { gap: 1.75rem; }
+    .status-item { gap: 0.5rem; white-space: nowrap; }
+    .status-item svg { width: 1rem; height: 1rem; }
+    .status-right svg { color: #8ea6b6; }
+    .machine-id { color: #6d8598; }
+    .machine-id strong { color: #35566e; font-weight: 500; }
+
+    .demo-control {
+      flex: 0 0 auto;
+      gap: 0.5625rem;
+      padding: 0.25rem 0.5rem 0.25rem 0.3125rem;
+      border: 0.0625rem solid rgba(255,255,255,.28);
+      border-radius: 62.4375rem;
+      color: #fff;
+      background: rgba(0,0,0,.12);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .demo-badge {
+      padding: 0.1875rem 0.4375rem;
+      border-radius: 62.4375rem;
+      color: var(--accent-deep);
+      background: #fff;
+      font-size: 0.625rem;
+      font-weight: 800;
+      letter-spacing: .09em;
+    }
+
+    .demo-label { font-size: 0.75rem; }
+    .switch-track {
+      position: relative;
+      width: 2.125rem;
+      height: 1.1875rem;
+      border-radius: 62.4375rem;
+      background: rgba(255,255,255,.32);
+      transition: background .2s ease;
+    }
+    .switch-thumb {
+      position: absolute;
+      top: 0.1875rem;
+      left: 0.1875rem;
+      width: 0.8125rem;
+      height: 0.8125rem;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform .2s ease;
+    }
+    .demo-control[aria-checked="true"] .switch-track { background: #64d7ff; }
+    .demo-control[aria-checked="true"] .switch-thumb { transform: translateX(0.9375rem); }
+
+    .home-button, .fault-button, .mode-button {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+      gap: 0.5rem;
+      padding: 0.3125rem 0.875rem 0.3125rem 0.6875rem;
+      border: 0.0625rem solid rgba(255,255,255,.34);
+      border-radius: 62.4375rem;
+      color: #fff;
+      background: rgba(255,255,255,.1);
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: .02em;
+      cursor: pointer;
+      transition: background .18s ease, border-color .18s ease;
+    }
+    .home-button svg, .fault-button svg, .mode-button svg { width: 0.9375rem; height: 0.9375rem; }
+    .home-button:hover { background: rgba(255,255,255,.22); border-color: rgba(255,255,255,.62); }
+    .home-button:active { background: rgba(255,255,255,.3); }
+    /* 预包装 / 饮品模式切换入口（Demo） */
+    .mode-button:hover { background: rgba(255,255,255,.22); border-color: rgba(255,255,255,.62); }
+    .mode-button:active { background: rgba(255,255,255,.3); }
+    /* 临时 Demo：进入「暂停服务」画面 */
+    .fault-button {
+      border-color: rgba(255,196,120,.46);
+      color: #ffdda8;
+      background: rgba(224,145,47,.16);
+    }
+    .fault-button:hover { background: rgba(224,145,47,.3); border-color: rgba(255,196,120,.78); }
+    .fault-button:active { background: rgba(224,145,47,.4); }
+
+    /* ===== 调试浮窗：点左侧 LOGO 唤出，默认不显示（上线前整块移除） ===== */
+    .debug-trigger { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .debug-trigger:focus-visible { outline: 0.125rem solid rgba(7,91,158,.5); outline-offset: 0.25rem; border-radius: 0.5rem; }
+
+    .debug-dock { position: fixed; inset: 0; z-index: 200; display: none; }
+    .debug-dock.is-open { display: block; }
+    .debug-scrim { position: absolute; inset: 0; background: rgba(6,28,45,.24); }
+    .debug-panel {
+      position: absolute;
+      width: min(30rem, calc(100vw - 2rem));
+      max-height: calc(100vh - 6rem);
+      overflow: auto;
+      padding: 0.875rem 1rem 1rem;
+      border: 0.0625rem solid rgba(255,255,255,.18);
+      border-radius: 1.125rem;
+      color: #fff;
+      background: linear-gradient(158deg, #0b4f80 0%, #08395c 100%);
+      box-shadow: 0 1.5rem 3.5rem rgba(4,26,42,.42);
+      animation: debug-dock-in .16s ease-out;
+    }
+    @keyframes debug-dock-in { from { opacity: 0; transform: translateY(-0.375rem); } }
+
+    .debug-head { display: flex; align-items: center; gap: 0.5rem; padding-bottom: 0.6875rem; border-bottom: 0.0625rem solid rgba(255,255,255,.16); }
+    .debug-badge { padding: 0.125rem 0.4375rem; border-radius: 0.25rem; color: #08395c; background: #fff; font-size: 0.625rem; font-weight: 800; letter-spacing: .1em; }
+    .debug-head-title { font-size: 0.8125rem; font-weight: 700; letter-spacing: .02em; }
+    .debug-head-hint { margin-left: auto; color: rgba(255,255,255,.56); font-size: 0.6875rem; }
+    .debug-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.75rem;
+      height: 1.75rem;
+      margin-left: 0.375rem;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      color: #fff;
+      background: rgba(255,255,255,.14);
+      font: inherit;
+      font-size: 0.8125rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .debug-close:hover { background: rgba(255,255,255,.28); }
+
+    .debug-group { padding-top: 0.6875rem; }
+    .debug-group + .debug-group { margin-top: 0.6875rem; border-top: 0.0625rem solid rgba(255,255,255,.12); }
+    .debug-label { margin: 0 0 0.4375rem; color: rgba(255,255,255,.62); font-size: 0.6875rem; font-weight: 700; letter-spacing: .08em; }
+    .debug-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+    .debug-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3125rem;
+      padding: 0.375rem 0.75rem;
+      border: 0.0625rem solid rgba(255,255,255,.26);
+      border-radius: 62.4375rem;
+      color: #fff;
+      background: rgba(255,255,255,.08);
+      font: inherit;
+      font-size: 0.75rem;
+      font-weight: 650;
+      letter-spacing: .01em;
+      white-space: nowrap;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background .15s ease, border-color .15s ease, color .15s ease;
+    }
+    .debug-chip:hover { background: rgba(255,255,255,.2); }
+    .debug-chip[aria-current="page"], .debug-chip[aria-pressed="true"] { border-color: #fff; color: #08395c; background: #fff; }
+    .debug-chip i { font-size: 0.625rem; font-style: normal; opacity: .66; }
+    .debug-note { margin: 0.4375rem 0 0; color: rgba(255,255,255,.48); font-size: 0.625rem; line-height: 1.5; }
+    /* 搬进浮窗的旧控件：原本为深色状态栏设计，这里保持原样即可；带 visible 门控的组在浮窗内始终显示 */
+    .debug-panel .demo-controls, .debug-panel .demo-states { display: flex; }
+
+    .main-header {
+      z-index: 25;
+      display: flex;
+      flex: 0 0 var(--header-h);
+      align-items: center;
+      gap: 1.5rem;
+      padding: 0 2.125rem;
+      border-bottom: 0.0625rem solid var(--border);
+      background: var(--surface);
+    }
+
+    .brand {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 0.625rem;
+      color: #101c26;
+      font-size: 1.25rem;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      color: var(--accent);
+      font-size: 1.9375rem;
+      font-style: italic;
+      font-weight: 900;
+      letter-spacing: -.12em;
+      transform: skew(-8deg);
+    }
+
+    .pill-button, .category-button, .language-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5625rem;
+      min-height: 3.25rem;
+      border: 0.0625rem solid var(--border);
+      border-radius: 62.4375rem;
+      color: var(--text);
+      background: var(--surface);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background .18s ease, color .18s ease, border-color .18s ease;
+    }
+    .pill-button { padding: 0 1.4375rem; }
+    .pill-button svg, .language-button svg { width: 1.25rem; height: 1.25rem; }
+    .pill-button:hover { border-color: #b9d9ed; background: var(--accent-weak); }
+
+    .category-nav {
+      display: flex;
+      flex: 1 1 auto;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      min-width: 0;
+    }
+    .category-button {
+      min-width: 8.25rem;
+      padding: 0 1.5rem;
+      /* 触摸屏无悬浮态：默认就带浅蓝底与描边，让用户一眼看出这是可点的按钮 */
+      border-color: #b9d9ed;
+      background: var(--accent-weak);
+      font-size: 1.0625rem;
+      font-weight: 650;
+      transition: background .18s ease, color .18s ease, border-color .18s ease, transform .14s ease;
+    }
+    .category-button svg { width: 1.125rem; height: 1.125rem; }
+    .category-button:hover { border-color: #9ecbe8; background: #ddedfa; }
+    .category-button:active { transform: translateY(0.0625rem); border-color: #8dc3e5; background: #d2e8f8; }
+    .category-button.active,
+    .category-button.active:hover { color: #fff; border-color: var(--accent); background: var(--accent); }
+    .category-button.active:active { transform: translateY(0.0625rem); background: var(--accent-dark); }
+    .category-button .chevron { width: 0.875rem; height: 0.875rem; margin-left: 0.3125rem; }
+    .language-button { flex: 0 0 auto; padding: 0 1.3125rem; }
+    .language-picker { position: relative; display: flex; flex: 0 0 auto; }
+    .language-picker .caret { transition: transform .18s ease; }
+    .language-picker.open .caret { transform: rotate(180deg); }
+    .language-menu {
+      position: absolute;
+      z-index: 70;
+      top: calc(100% + 0.75rem);
+      right: 0;
+      display: none;
+      min-width: 14.125rem;
+      padding: 0.625rem;
+      border: 0.0625rem solid var(--border);
+      border-radius: 1.25rem;
+      background: #fff;
+      box-shadow: 0 1.125rem 2.5rem rgba(16,45,67,.16);
+    }
+    .language-picker.open .language-menu { display: block; }
+    .language-option {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      width: 100%;
+      min-height: 3.5rem;
+      padding: 0 1rem;
+      border: 0;
+      border-radius: 0.8125rem;
+      color: var(--text);
+      background: transparent;
+      font-size: 1rem;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+    }
+    .language-option:hover { background: var(--accent-weak); }
+    .language-option.active { color: #fff; background: var(--accent); }
+    .language-option .lang-flag { font-size: 1.3125rem; line-height: 1; }
+
+    .workspace {
+      position: relative;
+      display: flex;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .ad-sidebar {
+      position: relative;
+      /* 宽度 = 可用高度 × 海报比例：海报 contain 后正好铺满，左右不再留底衬；超出 1000 设计像素则封顶 */
+      flex: 0 0 auto;
+      aspect-ratio: var(--ad-poster-w) / var(--ad-poster-h);
+      max-width: var(--ad-max-w);
+      min-width: 0;
+      overflow: hidden;
+      /* 图片按 contain 显示后会留出左右（或上下）留白，用中性底衬住海报 */
+      background: linear-gradient(180deg, #f1f4f7 0%, #e7edf2 55%, #dfe6ec 100%);
+    }
+    .ad-slides {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ad-slide {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      /* 只做等比缩放：不拉伸、不裁切，整张海报始终完整可见 */
+      object-fit: contain;
+      object-position: center;
+      opacity: 0;
+      transition: opacity .7s ease;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .ad-slide.active { opacity: 1; }
+    .ad-dots {
+      position: absolute;
+      right: 0;
+      bottom: 1.125rem;
+      left: 0;
+      display: flex;
+      justify-content: center;
+      gap: 0.5rem;
+      pointer-events: none;
+    }
+    .ad-dots span {
+      width: 0.4375rem;
+      height: 0.4375rem;
+      border-radius: 62.4375rem;
+      background: rgba(255,255,255,.58);
+      box-shadow: 0 0.0625rem 0.3125rem rgba(12,45,70,.35);
+      transition: width .3s ease, background .3s ease;
+    }
+    .ad-dots span.active { width: 1.375rem; background: #fff; }
+
+    .product-stage {
+      position: relative;
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      padding: 1.75rem 2rem 0;
+      overflow: hidden;
+    }
+
+    .product-viewport {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .product-track {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      transition: transform .42s cubic-bezier(.22,.8,.28,1);
+      will-change: transform;
+    }
+
+    .product-page {
+      --cols: 3;
+      --rows: 2;
+      display: grid;
+      flex: 0 0 100%;
+      grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+      grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+      align-content: stretch;
+      justify-content: stretch;
+      justify-items: stretch;
+      gap: var(--grid-gap);
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+    }
+    .workspace.ad-off .ad-sidebar { display: none; }
+    .workspace.ad-off .product-stage { padding: 1.25rem 1.625rem 0; }
+    .workspace.ad-off .product-card { grid-template-rows: 72% 28%; }
+    /* 多页时左右留出箭头通道，避免箭头压住最后一列商品的「＋」 */
+    .product-stage.has-pages { padding-right: 4.625rem; padding-left: 4.625rem; }
+    .workspace.ad-off .product-stage.has-pages { padding: 1.25rem 4.625rem 0; }
+
+    .slide-arrow {
+      position: absolute;
+      z-index: 6;
+      top: calc((100% - var(--pager-h)) / 2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: clamp(2.75rem, 3vw, 3.5rem);
+      aspect-ratio: 1;
+      padding: 0;
+      border: 0.0625rem solid rgba(255,255,255,.72);
+      border-radius: 50%;
+      color: #fff;
+      background: linear-gradient(135deg, #2b8fd6, #0f6cb0);
+      box-shadow: 0 0.625rem 1.625rem rgba(11,84,140,.3);
+      cursor: pointer;
+      transform: translateY(-50%);
+      transition: opacity .22s ease, transform .22s ease, box-shadow .22s ease;
+    }
+    .slide-arrow.next { right: 0.625rem; }
+    .slide-arrow.prev { left: 0.625rem; }
+    .slide-arrow svg { width: 46%; height: 46%; }
+    .slide-arrow:hover { transform: translateY(-50%) scale(1.07); box-shadow: 0 0.875rem 2rem rgba(11,84,140,.38); }
+    .slide-arrow:disabled { opacity: 0; pointer-events: none; }
+    .product-stage.single-page .slide-arrow { display: none; }
+
+    /* 商品卡：单层背景。饮品是透明底素材，直接呈现在卡片底色上，
+       不再有「图片自带背景 + 卡片背景」双层的方形底板。 */
+    .product-card {
+      position: relative;
+      display: grid;
+      grid-template-rows: 68% 32%;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      border: 0.0625rem solid rgba(214,225,233,.9);
+      border-radius: var(--radius);
+      background: var(--card-surface);
+      box-shadow: 0 0.3125rem 1.125rem rgba(33,73,101,.06);
+      animation: card-in .24s ease both;
+    }
+    @keyframes card-in {
+      from { opacity: 0; transform: translateY(0.375rem); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 商品图区：透明，只负责给主体留出呼吸空间（无独立底色、无圆角、无投影框） */
+    .product-media {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      overflow: hidden;
+      container-type: size;
+      background: transparent;
+    }
+    .product-media img {
+      display: block;
+      flex: 0 0 auto;
+      width: 100%;
+      height: 100%;
+      padding: 2% 5% 0;
+      object-fit: contain;
+      object-position: center bottom;
+      background: transparent;
+      border-radius: 0;
+      box-shadow: none;
+      filter: drop-shadow(0 0.75rem 1.125rem rgba(24,58,84,.13));
+      transition: transform .25s ease;
+    }
+    .product-card:hover .product-media img { transform: translateY(-2%) scale(1.02); }
+    /* 业务标签：左上角固定位置，颜色 + 图标双通道辨识 */
+    .product-tag {
+      position: absolute;
+      z-index: 2;
+      top: 0.75rem;
+      left: 0.75rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3125rem;
+      box-sizing: border-box;
+      height: 1.875rem;
+      padding: 0 0.6875rem;
+      border-radius: 62.4375rem;
+      color: #fff;
+      font-size: clamp(0.625rem, .68vw, 0.8125rem);
+      font-weight: 700;
+      line-height: 1;
+      white-space: nowrap;
+      box-shadow: 0 0.25rem 0.625rem rgba(0,0,0,.14), inset 0 0.0625rem 0 rgba(255,255,255,.28);
+    }
+    .product-tag svg { width: 0.875rem; height: 0.875rem; flex: 0 0 0.875rem; }
+    .product-tag.is-best { background: linear-gradient(135deg, #e2761f, #b9480a); }
+    .product-tag.is-bogo { background: linear-gradient(135deg, #dd3f46, #a81a22); }
+    .product-tag.is-limited { background: linear-gradient(135deg, #b98a2e, #8a5c06); }
+    .product-tag.is-new { background: linear-gradient(135deg, #2f9e64, #0f6f40); }
+    .product-tag.is-top { background: linear-gradient(135deg, #8a71d8, #5730b0); }
+
+    /* 信息区：左「名称 / 价格」两行，右圆形加购按钮 */
+    .product-info {
+      z-index: 2;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: clamp(0.5rem, .8vw, 1rem);
+      min-height: 0;
+      padding: clamp(0.5rem, .78vw, 0.9375rem) clamp(0.6875rem, 1vw, 1.1875rem);
+      background: transparent;
+    }
+    .product-copy {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.4375rem;
+      min-width: 0;
+    }
+    /* 阅读层级：名称（加粗加大） > 价格（品牌蓝独立一行） > 加购按钮 */
+    .product-name {
+      overflow: hidden;
+      margin: 0;
+      color: #102d43;
+      font-size: clamp(1rem, 1.3vw, 1.5rem);
+      font-weight: 800;
+      letter-spacing: -.012em;
+      line-height: 1.14;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .product-price {
+      display: flex;
+      align-items: baseline;
+      gap: 0.125rem;
+      margin: 0;
+      color: var(--accent);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .product-price .price-currency {
+      font-size: clamp(0.6875rem, .8vw, 0.9375rem);
+      font-weight: 750;
+      opacity: .92;
+    }
+    .product-price .price-amount {
+      font-size: clamp(1rem, 1.14vw, 1.3125rem);
+      letter-spacing: .004em;
+    }
+    /* 划线原价：挂在现价右侧，比现价小一号、灰色、加删除线，不抢主价 */
+    .product-price .price-was,
+    .custom-product-price .price-was,
+    .custom-total-value .price-was {
+      margin-left: 0.4375rem;
+      color: #7c8f9f;
+      font-size: clamp(0.75rem, .88vw, 1.0625rem);
+      font-weight: 650;
+      letter-spacing: 0;
+      text-decoration: line-through;
+      text-decoration-thickness: 0.1em;
+    }
+    /* 加购按钮：统一圆形 + 品牌蓝描边，视觉更突出 */
+    .add-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: clamp(2.125rem, 2.5vw, 2.875rem);
+      aspect-ratio: 1;
+      padding: 0;
+      border: 0.125rem solid var(--accent);
+      border-radius: 50%;
+      color: var(--accent);
+      background: #fff;
+      box-shadow: 0 0.25rem 0.75rem rgba(8,119,201,.16);
+      cursor: pointer;
+      transition: color .18s ease, background .18s ease, box-shadow .18s ease, transform .14s ease;
+    }
+    .add-button:hover {
+      color: #fff;
+      background: var(--accent);
+      box-shadow: 0 0.5rem 1.125rem rgba(8,119,201,.32);
+      transform: translateY(-0.0625rem);
+    }
+    .add-button:active { transform: scale(.94); box-shadow: 0 0.125rem 0.375rem rgba(8,119,201,.24); }
+    .add-button svg { width: 50%; height: 50%; stroke-width: 2.4; }
+
+    /* 售罄态（方案 A）：整卡白雾 + 图片去色 + 中央白色禁止圆牌，纯图形、无文字 */
+    .product-card.is-sold-out { cursor: default; }
+    .product-card.is-sold-out .product-media { cursor: default; }
+    .product-card.is-sold-out .product-media img { filter: grayscale(1) drop-shadow(0 0.5rem 0.75rem rgba(24,58,84,.07)); }
+    .product-card.is-sold-out:hover .product-media img { transform: none; }
+    .product-card.is-sold-out .sold-out-veil {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      background: rgba(247,251,253,.72);
+    }
+    .product-card.is-sold-out .sold-out-mark {
+      position: absolute;
+      z-index: 4;
+      top: 36%;
+      left: 50%;
+      display: grid;
+      place-items: center;
+      width: clamp(4.25rem, 6vw, 6.125rem);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      color: #526b7d;
+      background: #fff;
+      box-shadow: 0 0.625rem 1.625rem rgba(28,62,84,.20);
+      transform: translate(-50%, -50%);
+    }
+    .product-card.is-sold-out .sold-out-mark svg { width: 60%; height: 60%; }
+    /* 信息区抬到白雾之上：名称与价格改灰并加删除线，仍可读，但不抢视觉 */
+    .product-card.is-sold-out .product-info { z-index: 5; }
+    .product-card.is-sold-out .product-name { color: #8296a5; }
+    .product-card.is-sold-out .product-price { color: #a3b4c0; text-decoration: line-through; text-decoration-thickness: .09em; }
+    .product-card.is-sold-out .add-button,
+    .product-card.is-sold-out .add-button:hover,
+    .product-card.is-sold-out .add-button:active {
+      color: #aabdc9;
+      border-color: #bccbd6;
+      background: #f2f6f9;
+      box-shadow: none;
+      transform: none;
+      cursor: default;
+    }
+
+    .pagination {
+      display: flex;
+      flex: 0 0 var(--pager-h);
+      align-items: center;
+      justify-content: center;
+      gap: 0.625rem;
+      color: var(--text-2);
+      font-size: 0.8125rem;
+    }
+    .page-numbers { display: inline-flex; align-items: center; gap: 0.625rem; }
+    .page-nav,
+    .page-number {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 2.75rem;
+      height: 2.625rem;
+      padding: 0 0.875rem;
+      border: 0.0625rem solid #c6dbe8;
+      border-radius: 0.75rem;
+      color: var(--accent-dark);
+      background: linear-gradient(180deg, #ffffff, #f2f8fc);
+      box-shadow: 0 0.1875rem 0.5rem rgba(24,66,96,.09), inset 0 0.0625rem 0 #fff;
+      font-size: 0.9375rem;
+      font-weight: 750;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      cursor: pointer;
+      transition: color .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+    }
+    .page-nav:hover:not(:disabled),
+    .page-number:hover:not(.active) {
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: translateY(-0.125rem);
+      box-shadow: 0 0.5625rem 1.125rem rgba(8,119,201,.2);
+    }
+    .page-nav:active:not(:disabled),
+    .page-number:active:not(.active) { transform: translateY(0); box-shadow: 0 0.125rem 0.375rem rgba(8,119,201,.14); }
+    .page-number.active {
+      border-color: transparent;
+      color: #fff;
+      background: linear-gradient(135deg, #2f95da, #0e6bad);
+      box-shadow: 0 0.5rem 1.25rem rgba(8,119,201,.32), inset 0 0.0625rem 0 rgba(255,255,255,.28);
+    }
+    .page-nav:disabled { opacity: .38; cursor: not-allowed; box-shadow: none; background: #f5f9fc; }
+    .page-nav svg { width: 1.125rem; height: 1.125rem; }
+    .page-summary { margin-left: 0.875rem; color: var(--text-2); font-size: 0.875rem; white-space: nowrap; }
+    /* 小屏（10 吋平板）上翻页行右侧会让出悬浮购物车按钮的位置，避免摘要被按钮压住 */
+    @media (max-width: 1100px) {
+      .pagination { padding-right: 4rem; }
+    }
+    /* 窄屏状态栏：新增的划線价开关占位后，隐藏次要的联系电话，避免文字换行/挤压 */
+    @media (max-width: 1200px) {
+      .status-bar .contact-item { display: none; }
+    }
+
+    .cart-panel {
+      position: absolute;
+      z-index: 20;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      flex-direction: column;
+      /* 小屏放宽侧栏，给放大后的图片和「价格 + 删除」一行留出余量；大屏维持原宽 */
+      width: clamp(24.375rem, 40vw, 41.75rem);
+      /* 条目缩略图：随视口高度放大，同时受侧栏宽度约束，保证 3 件商品不用滚动 */
+      --cart-thumb: max(4.5rem, min(15.5vh, 7.8vw));
+      overflow: hidden;
+      border-left: 0.0625rem solid rgba(7,91,158,.1);
+      border-radius: 1.375rem 0 0 1.375rem;
+      background: var(--surface);
+      box-shadow: -0.875rem 0 2.375rem rgba(21,54,77,.15);
+      transform: translateX(0);
+      transition: transform .28s ease;
+    }
+    .cart-panel.closed { pointer-events: none; transform: translateX(calc(100% + 1.875rem)); }
+    /* 10 吋屏：侧栏再放宽一档，给放大后的字号与「价格 + 删除」一行留余量 */
+    @media (max-width: 1100px) {
+      .cart-panel { width: 42vw; }
+    }
+    .cart-header {
+      display: flex;
+      flex: 0 0 6.25rem;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2.375rem;
+      color: #fff;
+      background: var(--accent-dark);
+    }
+    .cart-title { display: flex; align-items: center; gap: 0.8125rem; margin: 0; font-size: 1.625rem; font-weight: 720; }
+    .cart-title > svg { width: 1.6875rem; height: 1.6875rem; }
+    .cart-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.8125rem;
+      height: 1.8125rem;
+      padding: 0 0.5rem;
+      border-radius: 62.4375rem;
+      color: var(--accent-dark);
+      background: #fff;
+      font-size: 0.9375rem;
+      font-weight: 800;
+    }
+    /* 加购反馈：数字脉冲闪烁 + 按钮光环扩散，把注意力引向购物车 */
+    @keyframes cart-badge-blink {
+      0%   { transform: scale(1);    box-shadow: 0 0 0 0 rgba(255,255,255,.85); }
+      16%  { transform: scale(1.45); box-shadow: 0 0 0 0.4rem rgba(255,255,255,.72); }
+      34%  { transform: scale(1);    box-shadow: 0 0 0 0.52rem rgba(255,255,255,0); }
+      54%  { transform: scale(1.3);  box-shadow: 0 0 0 0.32rem rgba(255,255,255,.62); }
+      72%  { transform: scale(1);    box-shadow: 0 0 0 0.46rem rgba(255,255,255,0); }
+      100% { transform: scale(1);    box-shadow: 0 0 0 0 rgba(255,255,255,0); }
+    }
+    @keyframes cart-button-pulse {
+      0%   { transform: scale(1);    box-shadow: 0 0.5rem 1.25rem rgba(8,119,201,.22), 0 0 0 0 rgba(8,119,201,.5); }
+      35%  { transform: scale(1.045); box-shadow: 0 0.75rem 1.75rem rgba(8,119,201,.3), 0 0 0 0.5rem rgba(8,119,201,.26); }
+      100% { transform: scale(1);    box-shadow: 0 0.5rem 1.25rem rgba(8,119,201,.22), 0 0 0 1.5rem rgba(8,119,201,0); }
+    }
+    .cart-count.is-bumping {
+      animation: cart-badge-blink .72s cubic-bezier(.36,.07,.19,.97) 1 both;
+    }
+    .open-cart-button.is-bumping {
+      animation: cart-button-pulse .78s ease-out 1;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .cart-count.is-bumping, .open-cart-button.is-bumping { animation: none; }
+    }
+    .close-cart, .remove-item {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .close-cart { width: 2.5rem; height: 2.5rem; color: #fff; }
+    .close-cart svg { width: 1.625rem; height: 1.625rem; }
+
+    .cart-items { flex: 1 1 auto; min-height: 0; overflow-y: hidden; scroll-behavior: smooth; }
+    .cart-items.scrollable { overflow-y: auto; }
+    @keyframes cart-item-pop {
+      0% { background: #dcecf9; box-shadow: inset 0.1875rem 0 0 var(--accent); }
+      70% { background: #eef6fc; box-shadow: inset 0.1875rem 0 0 var(--accent); }
+      100% { background: transparent; box-shadow: inset 0.1875rem 0 0 transparent; }
+    }
+    .cart-item.is-new { animation: cart-item-pop 1.6s ease-out both; }
+    .cart-item {
+      display: grid;
+      grid-template-columns: var(--cart-thumb) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0.75rem clamp(0.75rem, 1.4vw, 1.5rem);
+      padding: clamp(0.4375rem, 1.5vh, 1.375rem) clamp(0.875rem, 2.4vw, 2.375rem);
+      border-bottom: 0.0625rem solid #edf1f4;
+    }
+    .cart-thumb {
+      width: var(--cart-thumb);
+      height: var(--cart-thumb);
+      aspect-ratio: 1 / 1;
+      object-fit: contain;
+      border-radius: 0;
+      background: transparent;
+      filter: drop-shadow(0 0.25rem 0.5rem rgba(24,58,84,.12));
+    }
+    .cart-item-main { min-width: 0; }
+    .cart-item-name {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      margin: 0 0 0.5625rem;
+      font-size: 1.375rem;
+      font-weight: 750;
+      line-height: 1.25;
+    }
+    /* 名称最多两行：放大字号后长名字折行而不是被省略号截掉 */
+    .cart-item-title {
+      display: -webkit-box;
+      min-width: 0;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow-wrap: anywhere;
+      /* 日文禁则：避免「ー」等字符被甩到行首 */
+      line-break: strict;
+    }
+    .cart-item-qty {
+      flex: none;
+      padding: 0.125rem 0.5rem;
+      border-radius: 62.4375rem;
+      color: var(--accent-dark);
+      background: #eaf2fa;
+      font-size: 0.875rem;
+      font-weight: 800;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    /* 购物车条目：名称、分类、价格、删除按钮统一放大，触摸屏上更好读也更好点 */
+    .cart-item-variant {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin: 0;
+      color: var(--text-2);
+      font-size: 1.0625rem;
+      line-height: 1.45;
+    }
+    /* 价格与删除按钮改为一行：价格在左、删除键贴最右，删除热区从 2.75rem 放大到 3.5rem */
+    .cart-item-tail {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: clamp(0.5rem, 1vw, 1.125rem);
+    }
+    .cart-item-price { font-size: 1.625rem; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; }
+    .remove-item {
+      width: 3.5rem;
+      height: 3.5rem;
+      border-radius: 0.875rem;
+      color: #4c6172;
+      /* 淡底让放大后的删除热区看得出来，不再只是一个悬空的图标 */
+      background: #f2f6f9;
+      transition: background .16s ease, color .16s ease;
+    }
+    .remove-item:hover { color: var(--accent); background: #e3edf6; }
+    .remove-item:active { background: #d7e5f1; }
+    .remove-item svg { width: 1.75rem; height: 1.75rem; }
+    .empty-cart { padding: 4.375rem 1.875rem; color: var(--text-2); text-align: center; }
+
+    .cart-footer {
+      flex: 0 0 auto;
+      padding: 1.5625rem 2.375rem 2.125rem;
+      border-top: 0.0625rem solid var(--border);
+      background: #fff;
+    }
+    .cart-total-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.4375rem; }
+    .cart-total-label { font-size: 1.1875rem; font-weight: 650; }
+    .cart-total { font-size: 2.125rem; font-weight: 800; letter-spacing: -.02em; }
+    .checkout-button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1.125rem;
+      width: 100%;
+      min-height: 4rem;
+      border: 0;
+      border-radius: 62.4375rem;
+      color: #fff;
+      background: var(--accent);
+      font-size: 1.0625rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .checkout-button:hover { background: var(--accent-dark); }
+    .checkout-button svg { width: 1.3125rem; height: 1.3125rem; }
+
+    /* 10 吋平板：视口高度吃紧时压缩面板头部/底部留白，把空间让给 3 个商品条目 */
+    @media (max-height: 780px) {
+      .cart-header { flex-basis: 4.5rem; padding: 0 1.5rem; }
+      .cart-title { font-size: 1.375rem; gap: 0.5rem; }
+      .cart-title > svg { width: 1.375rem; height: 1.375rem; }
+      .cart-count { min-width: 1.5rem; height: 1.5rem; font-size: 0.8125rem; }
+      .close-cart { width: 2.125rem; height: 2.125rem; }
+      .close-cart svg { width: 1.375rem; height: 1.375rem; }
+      .cart-item-name { margin-bottom: 0.375rem; }
+      .cart-footer { padding: 0.875rem 1.375rem 1.125rem; }
+      .cart-total-row { margin-bottom: 0.75rem; }
+      .cart-total { font-size: 1.875rem; }
+      .checkout-button { min-height: 3.25rem; }
+    }
+    /* 极矮视口（1024×600 一类 10 吋屏）：再收一档头部与底部，保证放大后的 3 行仍在首屏内 */
+    @media (max-height: 620px) {
+      /* 极矮屏收窄缩略图上限，3 行才不会顶出可视区 */
+      .cart-panel { --cart-thumb: max(4rem, min(14vh, 7vw)); }
+      .cart-header { flex-basis: 3.25rem; padding: 0 1.25rem; }
+      .cart-title { font-size: 1.25rem; }
+      .cart-title > svg { width: 1.25rem; height: 1.25rem; }
+      .close-cart { width: 1.875rem; height: 1.875rem; }
+      .close-cart svg { width: 1.25rem; height: 1.25rem; }
+      .cart-footer { padding: 0.75rem 1.25rem 0.875rem; }
+      .cart-total-row { margin-bottom: 0.5rem; }
+      .cart-total { font-size: 1.625rem; }
+      .cart-total-label { font-size: 1.0625rem; }
+      .checkout-button { min-height: 3rem; font-size: 1rem; }
+    }
+
+
+    .open-cart-button {
+      position: absolute;
+      z-index: 15;
+      right: 1.75rem;
+      bottom: 1.375rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.625rem;
+      min-height: 3.25rem;
+      padding: 0 1.5rem;
+      border: 0;
+      border-radius: 62.4375rem;
+      color: #fff;
+      background: var(--accent);
+      box-shadow: 0 0.5rem 1.25rem rgba(8,119,201,.22);
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: .01em;
+      cursor: pointer;
+    }
+    .open-cart-button svg { width: 1.3125rem; height: 1.3125rem; }
+    .open-cart-button .cart-count { min-width: 1.75rem; height: 1.75rem; font-size: 1rem; color: var(--accent); }
+
+    .product-media {
+      padding: 0;
+      border: 0;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .customization-layer {
+      position: fixed;
+      z-index: 100;
+      inset: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: visibility 0s linear .34s;
+    }
+    .customization-layer.open {
+      visibility: visible;
+      pointer-events: auto;
+      transition-delay: 0s;
+    }
+    .customization-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(9, 28, 42, .44);
+      opacity: 0;
+      transition: opacity .3s ease;
+    }
+    .customization-layer.open .customization-backdrop { opacity: 1; }
+    .customization-sheet {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      display: flex;
+      flex-direction: column;
+      width: min(77.5rem, 86vw);
+      height: min(51.25rem, 88vh);
+      overflow: hidden;
+      border-radius: 2rem 2rem 0 0;
+      background: #fff;
+      box-shadow: 0 -1.25rem 3.75rem rgba(13,43,62,.24);
+      transform: translate(-50%, 105%);
+      transition: transform .34s cubic-bezier(.22,.8,.28,1);
+    }
+    .customization-layer.open .customization-sheet { transform: translate(-50%, 0); }
+    .customization-header {
+      position: relative;
+      display: flex;
+      flex: 0 0 5.75rem;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 0.0625rem solid var(--border);
+    }
+    .customization-title { margin: 0; font-size: 1.75rem; font-weight: 750; letter-spacing: 0.0312rem; }
+    .sheet-control {
+      position: absolute;
+      top: 1rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 4rem;
+      height: 4rem;
+      padding: 0;
+      border: 0.0625rem solid #d9e6ed;
+      border-radius: 50%;
+      color: var(--accent-dark);
+      background: #fff;
+      cursor: pointer;
+    }
+    .sheet-control:hover { background: var(--accent-weak); }
+    .sheet-control.collapse { left: 2.75rem; }
+    .sheet-control.close { right: 2.75rem; }
+    .sheet-control svg { width: 1.875rem; height: 1.875rem; }
+    .customization-body {
+      display: grid;
+      flex: 1 1 auto;
+      grid-template-columns: 23.75rem minmax(0, 1fr);
+      gap: 3.5rem;
+      min-height: 0;
+      padding: 1.625rem 4rem 1.75rem;
+      overflow: hidden;
+    }
+    .custom-product { min-width: 0; }
+    .custom-product-image {
+      display: block;
+      width: 23.75rem;
+      height: 23.75rem;
+      aspect-ratio: 1 / 1;
+      object-fit: contain;
+      padding: 0;
+      border-radius: 0;
+      background: transparent;
+      filter: drop-shadow(0 1.125rem 1.5rem rgba(24,58,84,.16));
+    }
+    .custom-product-name { margin: 1.25rem 0 0.375rem; font-size: 1.75rem; font-weight: 750; }
+    .custom-product-price { margin: 0; color: var(--accent-dark); font-size: 1.625rem; font-weight: 800; }
+    .custom-options {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    /* 只有一个配方组时（如冰拿铁仅咖啡浓度），整行在选项区垂直居中 */
+    .custom-options.is-single-option { justify-content: center; }
+    .option-row { padding: 0.5rem 0 1.375rem; border-bottom: 0.0625rem solid var(--border); }
+    .option-row:last-child { padding-bottom: 0.5rem; border-bottom: 0; }
+    .option-label { display: block; margin-bottom: 1rem; font-size: 1.125rem; font-weight: 700; }
+    .option-buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .option-button {
+      min-width: 6.75rem;
+      min-height: 3.25rem;
+      padding: 0 1.4375rem;
+      border: 0.0625rem solid #cedfe8;
+      border-radius: 62.4375rem;
+      color: var(--text);
+      background: #fff;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .option-button:hover { border-color: var(--accent); }
+    .option-button.active { border-color: var(--accent); color: #fff; background: var(--accent); }
+    .option-row[hidden], .option-button[hidden] { display: none !important; }
+    .customization-footer {
+      display: flex;
+      flex: 0 0 7.25rem;
+      align-items: center;
+      gap: 1.75rem;
+      padding: 1.125rem 4rem;
+      border-top: 0.0625rem solid var(--border);
+      background: #fff;
+      box-shadow: 0 -0.5rem 1.375rem rgba(33,73,101,.045);
+    }
+    .custom-quantity { display: flex; align-items: center; gap: 1.25rem; }
+    .custom-quantity-label { margin-right: 0.3125rem; font-size: 1.1875rem; font-weight: 700; }
+    .custom-quantity-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 3.25rem;
+      height: 3.25rem;
+      padding: 0;
+      border: 0.0625rem solid #c9dfe9;
+      border-radius: 50%;
+      color: var(--accent);
+      background: #fff;
+      cursor: pointer;
+    }
+    .custom-quantity-button svg { width: 1.375rem; height: 1.375rem; }
+    .custom-quantity-value { min-width: 2rem; text-align: center; font-size: 1.5rem; font-weight: 700; }
+    .custom-total { display: flex; align-items: baseline; gap: 1.125rem; margin-left: auto; }
+    .custom-total-label { color: var(--text-2); font-size: 1.125rem; }
+    .custom-total-value { font-size: 2.25rem; font-weight: 800; }
+    .custom-actions { display: flex; align-items: center; gap: 1rem; }
+    .custom-action-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      width: 15rem;
+      min-height: 4.5rem;
+      border: 0.0625rem solid var(--accent);
+      border-radius: 62.4375rem;
+      font-size: 1.25rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .custom-action-button.primary { color: #fff; background: var(--accent); }
+    .custom-action-button.primary:hover { background: var(--accent-dark); }
+    .custom-action-button.secondary { color: var(--accent); background: #fff; }
+    .custom-action-button.secondary:hover { background: #f2f9fd; }
+    .custom-action-button svg { width: 1.5rem; height: 1.5rem; }
+
+    /* 单笔订单上限：仅一行文字的轻提示，不遮挡操作，3 秒自动关闭 */
+    .order-limit-layer {
+      position: fixed;
+      z-index: 80;
+      top: 50%;
+      left: 50%;
+      display: flex;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, -46%);
+      transition: opacity .2s ease, transform .24s cubic-bezier(.22,.8,.28,1);
+    }
+    .order-limit-layer.show { opacity: 1; transform: translate(-50%, -50%); }
+    .order-limit-notice {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.75rem;
+      max-width: 92vw;
+      padding: 0.9375rem 2rem;
+      border-radius: 62.4375rem;
+      background: rgba(255,255,255,.98);
+      box-shadow: 0 1rem 2.5rem rgba(9,38,58,.2);
+      white-space: nowrap;
+    }
+    .order-limit-icon {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      width: 1.875rem;
+      height: 1.875rem;
+      color: #d98510;
+    }
+    .order-limit-icon svg { width: 1.75rem; height: 1.75rem; }
+    .order-limit-text {
+      margin: 0;
+      color: var(--text);
+      font-size: 1.375rem;
+      font-weight: 680;
+      line-height: 1.3;
+      letter-spacing: -.005em;
+    }
+    .toast {
+      position: fixed;
+      z-index: 60;
+      bottom: 1.5rem;
+      left: 50%;
+      max-width: min(32.5rem, 80vw);
+      padding: 0.75rem 1.25rem;
+      border-radius: 62.4375rem;
+      color: #fff;
+      background: rgba(16,45,67,.94);
+      box-shadow: 0 0.5rem 1.5rem rgba(16,45,67,.18);
+      font-size: 0.8125rem;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 0.625rem);
+      transition: opacity .2s ease, transform .2s ease;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+    }
+
+    /* 竖屏兜底：本界面只提供横屏布局，设备竖放时提示旋转，而不是重排成竖版 */
+    .landscape-guard { display: none; }
+    @media (orientation: portrait) and (max-aspect-ratio: 1 / 1) {
+      .landscape-guard {
+        position: fixed;
+        inset: 0;
+        z-index: 220;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2.4vw;
+        padding: 8vw;
+        background: var(--bg);
+        color: var(--text);
+        text-align: center;
+      }
+      .landscape-guard svg { width: 16vw; height: 16vw; color: var(--accent); }
+      .landscape-guard-title { margin: 0; font-size: 5vw; font-weight: 800; letter-spacing: -.01em; }
+      .landscape-guard-text { margin: 0; max-width: 62vw; color: var(--text-2); font-size: 3.4vw; line-height: 1.6; }
+    }
+
+    /* ===== 一件无配置（Direct Pay）：单件直购 + 底部扫码抽屉 ===== */
+    html[data-mode="direct"] .cart-panel,
+    html[data-mode="direct"] .open-cart-button { display: none !important; }
+
+    /* ===== 购物车开关：关掉后不出现购物车，定制页只留「立即购买」 ===== */
+    html[data-cart="off"] .cart-panel,
+    html[data-cart="off"] .open-cart-button { display: none !important; }
+    html[data-cart="off"] .custom-actions { flex: 1 1 auto; justify-content: flex-end; }
+    html[data-cart="off"] #addCustomizedOrder { display: none; }
+    html[data-cart="off"] #buyCustomizedNow {
+      width: 17.5rem;
+      color: #fff;
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    html[data-cart="off"] #buyCustomizedNow:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+    /* 非购物车模式一次只能出一杯：数量锁死 1，隐藏加减按钮 */
+    html[data-cart="off"] .custom-quantity { gap: 0.75rem; }
+    html[data-cart="off"] .custom-quantity-button { display: none; }
+
+    .buy-now-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3125rem;
+      min-height: 2.25rem;
+      padding: 0 0.75rem;
+      border: 0.125rem solid #0877c9;
+      border-radius: 62.4375rem;
+      color: #fff;
+      background: #0877c9;
+      box-shadow: 0 0.25rem 0.75rem rgba(8,119,201,.2);
+      font-size: clamp(0.625rem, .82vw, 0.9375rem);
+      font-weight: 750;
+      line-height: 1.35;
+      letter-spacing: .01em;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background .18s ease, border-color .18s ease, transform .14s ease;
+    }
+    .buy-now-button:hover { background: #075b9e; border-color: #075b9e; transform: translateY(-0.0625rem); }
+    .buy-now-button:active { transform: scale(.96); }
+    .buy-now-button svg { width: 0.9375rem; height: 0.9375rem; flex: 0 0 0.9375rem; }
+    html[lang="th"] .buy-now-button { line-height: 1.5; }
+
+    .direct-layer { position: fixed; z-index: 110; inset: 0; visibility: hidden; pointer-events: none; transition: visibility 0s linear .34s; }
+    .direct-layer.open { visibility: visible; pointer-events: auto; transition-delay: 0s; }
+    .direct-backdrop { position: absolute; inset: 0; background: rgba(9,28,42,.44); opacity: 0; transition: opacity .3s ease; }
+    .direct-layer.open .direct-backdrop { opacity: 1; }
+    .direct-sheet {
+      position: absolute; bottom: 0; left: 50%;
+      display: flex; flex-direction: column;
+      width: min(77.5rem, 86vw); height: min(51.25rem, 88vh);
+      overflow: hidden; border-radius: 2rem 2rem 0 0;
+      background: #fff; box-shadow: 0 -1.25rem 3.75rem rgba(13,43,62,.24);
+      transform: translate(-50%, 105%);
+      transition: transform .34s cubic-bezier(.22,.8,.28,1);
+    }
+    .direct-layer.open .direct-sheet { transform: translate(-50%, 0); }
+    .direct-head { position: relative; display: flex; flex: 0 0 5.75rem; align-items: center; justify-content: center; border-bottom: 0.0625rem solid #e4ebf0; }
+    .direct-title { margin: 0; color: #102d43; font-size: 1.75rem; font-weight: 750; letter-spacing: .02em; }
+    .direct-control {
+      position: absolute; top: 1rem;
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 4rem; height: 4rem; padding: 0;
+      border: 0.0625rem solid #d9e6ed; border-radius: 50%;
+      color: #075b9e; background: #fff; font-size: 1.5rem; line-height: 1; cursor: pointer;
+    }
+    .direct-control:hover { background: #e9f5fc; }
+    .direct-control.collapse { left: 2.75rem; }
+    .direct-control.close { right: 2.75rem; font-size: 1.25rem; }
+    /* 与 .customization-body 同规格：23.75rem 商品栏 + 3.5rem 间距 + 相同内边距 */
+    .direct-body {
+      position: relative; display: grid;
+      grid-template-columns: 23.75rem minmax(0, 1fr);
+      gap: 3.5rem; flex: 1 1 auto; min-height: 0;
+      padding: 1.625rem 4rem 1.75rem; overflow: hidden;
+    }
+    .direct-left { display: flex; flex-direction: column; align-items: stretch; min-width: 0; min-height: 0; padding: 0; text-align: center; }
+    /* 与 .custom-product-image 同规格：23.75rem 方形、透明底、无圆角、同款投影 */
+    .direct-product-figure {
+      display: grid; place-items: center;
+      width: 23.75rem; height: 23.75rem; margin: 0;
+      aspect-ratio: 1 / 1;
+      border: 0; border-radius: 0; background: transparent; box-shadow: none;
+    }
+    .direct-product-figure img { width: 100%; height: 100%; padding: 0; object-fit: contain; filter: drop-shadow(0 1.125rem 1.5rem rgba(24,58,84,.16)); }
+    .direct-product-figure.is-empty img { display: none; }
+    .direct-product-fallback { display: none; place-items: center; width: 44%; height: 44%; color: #9ec1d8; }
+    .direct-product-figure.is-empty .direct-product-fallback { display: grid; }
+    .direct-product-fallback svg { display: block; width: 100%; height: 100%; }
+    /* 名称 / 价格沿用 .custom-product-name / .custom-product-price 的字号与间距 */
+    .direct-name { margin: 1.25rem 0 0.375rem; color: var(--text, #102d43); font-size: 1.75rem; font-weight: 750; line-height: 1.25; overflow-wrap: anywhere; }
+    .direct-price { margin: 0; color: var(--accent-dark, #075b9e); font-size: 1.625rem; font-weight: 800; letter-spacing: -.01em; }
+    /* 右栏换成支付内容：沿用定制抽屉选项区的位置与宽度，内容居中 */
+    .direct-right { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.875rem; min-width: 0; min-height: 0; padding: 0; text-align: center; }
+    .direct-pay-methods { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.625rem; }
+    .direct-pay-caption { color: #7d93a3; font-size: 1rem; font-weight: 700; letter-spacing: .08em; }
+    .direct-pay-method {
+      display: inline-flex; align-items: center; gap: 0.5rem;
+      padding: 0.375rem 0.9375rem 0.375rem 0.375rem;
+      border: 0.0625rem solid #e1ebf2; border-radius: 62.4375rem;
+      color: #173f5b; background: #f8fcfe; font-size: 1.0625rem; font-weight: 700; white-space: nowrap;
+    }
+    .direct-pay-icon { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 0.625rem; color: #fff; background: var(--ch, #b9c8d3); }
+    .direct-pay-icon svg { display: block; width: 70%; height: 70%; }
+    .direct-pay-method.is-wechat { --ch: #07c160; }
+    .direct-pay-method.is-alipay { --ch: #1677ff; }
+    .direct-pay-icon .bubble-front { stroke: var(--ch, #07c160); stroke-width: 1.9; paint-order: stroke; }
+    .direct-pay-icon .bubble-eye { fill: var(--ch, #07c160); }
+    .direct-qr { position: relative; width: 16rem; height: 16rem; overflow: hidden; border: 0.0625rem solid #dbe9f3; border-radius: 1.125rem; background: #fff; box-shadow: 0 1rem 2.5rem rgba(9,80,140,.1); }
+    .direct-qr > * { position: absolute; inset: 0; display: block; width: 100% !important; height: 100% !important; }
+    .direct-hint { margin: 0; color: #102d43; font-size: 1.25rem; font-weight: 700; }
+    .direct-total { margin: 0; color: #075b9e; font-size: 1.5rem; font-weight: 800; }
+    .direct-timer { margin: 0; color: #6d8494; font-size: 1.0625rem; }
+    .direct-timer strong { color: #0877c9; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+    .direct-overlay { position: absolute; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 0.875rem; background: #fff; text-align: center; }
+    .direct-overlay.show { display: flex; }
+    .direct-result-icon { display: grid; place-items: center; width: 5.5rem; height: 5.5rem; border-radius: 50%; }
+    .direct-result-icon svg { width: 3.5rem; height: 3.5rem; }
+    .direct-result-icon.success { color: #0f8a58; background: #e4f7ee; }
+    .direct-result-icon.failed { color: #b07818; background: #fdf2dd; }
+    .direct-overlay h2 { margin: 0; color: #0d3b5d; font-size: 2rem; font-weight: 800; }
+    .direct-overlay p { margin: 0; color: #6d8494; font-size: 1.1875rem; }
+    .direct-refresh { margin-top: 0.5rem; padding: 0.75rem 2rem; border: 0; border-radius: 62.4375rem; color: #fff; background: #0877c9; font-size: 1.125rem; font-weight: 700; cursor: pointer; }
+    .direct-refresh:hover { background: #075b9e; }
+    .direct-dots { display: flex; gap: 0.5rem; }
+    .direct-dots i { width: 0.625rem; height: 0.625rem; border-radius: 50%; background: #0877c9; animation: direct-dot 1s ease-in-out infinite; }
+    .direct-dots i:nth-child(2) { animation-delay: .16s; }
+    .direct-dots i:nth-child(3) { animation-delay: .32s; }
+    @keyframes direct-dot { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-0.25rem); } }
+    @media (max-height: 720px) {
+      .direct-head { flex-basis: 4.5rem; }
+      .direct-control { top: 0.75rem; width: 3.25rem; height: 3.25rem; }
+      .direct-right { gap: 0.625rem; }
+      .direct-pay-icon { width: 1.75rem; height: 1.75rem; }
+      .direct-pay-method { font-size: 0.9375rem; }
+      .direct-pay-caption { font-size: 0.875rem; }
+    }
+    /* 极矮视口（1024×600 一类）才等比缩内容，抽屉外形仍与定制饮品一致 */
+    @media (max-height: 620px) {
+      .direct-body { gap: 2.25rem; padding: 1.125rem 2.75rem 1.25rem; }
+      .direct-product-figure { width: 17rem; height: 17rem; }
+      .direct-qr { width: 12rem; height: 12rem; }
+      .direct-name { margin-top: 0.875rem; font-size: 1.5rem; }
+      .direct-price { font-size: 1.375rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="landscape-guard" role="alert">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="2.5" y="6.5" width="19" height="11" rx="2.4"/>
+      <path d="M8.5 3.6A8.6 8.6 0 0 1 12 1.6"/>
+      <path d="M10.4 1.4 12.6 1.6 11.6 3.7"/>
+    </svg>
+    <p class="landscape-guard-title" data-i18n="rotateTitle"></p>
+    <p class="landscape-guard-text" data-i18n="rotateText"></p>
+  </div>
+  <main class="vending-app" aria-label="Fuji Electric 自動販売機">
+    <section class="status-bar" aria-label="マシン情報">
+      <div class="status-left">
+        <div class="status-item machine-id">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="3"/><path d="M9 6h6M9 18h6"/></svg>
+          <span>Machine ID：<strong>fuji12345678</strong></span>
+        </div>
+        <div class="status-item contact-item">
+          <span><span data-i18n="contact">お問い合わせ</span>：800-1234-5678</span>
+        </div>
+      </div>
+      <div class="status-right">
+        <time class="status-item" datetime="2026-11-04T23:40" data-i18n="date">11月4日 23:40</time>
+        <svg width="18" height="16" viewBox="0 0 18 16" fill="currentColor" aria-label="電波状況"><rect x="1" y="11" width="3" height="4" rx="1"/><rect x="6" y="7" width="3" height="8" rx="1"/><rect x="11" y="3" width="3" height="12" rx="1"/></svg>
+      </div>
+    </section>
+
+    <header class="main-header">
+      <div class="brand debug-trigger" id="debugTrigger" role="button" tabindex="0" aria-expanded="false" aria-haspopup="dialog" aria-label="Fuji Electric">
+        <span class="brand-mark">FE</span>
+        <span class="brand-name">Fuji Electric</span>
+      </div>
+      <nav class="category-nav" aria-label="商品カテゴリー">
+        <button class="category-button" type="button" data-category="all" data-label-key="categories.all">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6M4 4v4.6h4.6"/></svg>
+          <span data-i18n="categories.all">すべて</span>
+        </button>
+        <button class="category-button active" type="button" data-category="coffee" data-label-key="categories.coffee" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 8h11v6a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V8ZM16 10h1.5a2.5 2.5 0 0 1 0 5H16M4 22h14"/></svg>
+          <span data-i18n="categories.coffee">コーヒー</span>
+          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button class="category-button" type="button" data-category="milkTea" data-label-key="categories.milkTea">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7ZM8 4h8M9 11h6"/></svg>
+          <span data-i18n="categories.milkTea">ミルクティー</span>
+        </button>
+        <button class="category-button" type="button" data-category="other" data-label-key="categories.other">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 3h10l-1 18H8L7 3ZM8 9h8M12 3l3-2"/></svg>
+          <span data-i18n="categories.other">その他のドリンク</span>
+        </button>
+      </nav>
+      <div class="language-picker" id="languagePicker">
+        <button class="language-button" id="languageButton" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="言語">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+          <span id="languageLabel">日本語</span>
+          <svg class="caret" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7 9 5 5 5-5"/></svg>
+        </button>
+        <div class="language-menu" id="languageMenu" role="listbox" aria-label="言語">
+          <button class="language-option" type="button" role="option" data-set-language="ja"><span class="lang-flag" aria-hidden="true">🇯🇵</span>日本語</button>
+          <button class="language-option" type="button" role="option" data-set-language="zh"><span class="lang-flag" aria-hidden="true">🇨🇳</span>简体中文</button>
+          <button class="language-option" type="button" role="option" data-set-language="en"><span class="lang-flag" aria-hidden="true">🇺🇸</span>English</button>
+          <button class="language-option" type="button" role="option" data-set-language="ko"><span class="lang-flag" aria-hidden="true">🇰🇷</span>한국어</button>
+          <button class="language-option" type="button" role="option" data-set-language="fr"><span class="lang-flag" aria-hidden="true">🇫🇷</span>Français</button>
+          <button class="language-option" type="button" role="option" data-set-language="vi"><span class="lang-flag" aria-hidden="true">🇻🇳</span>Tiếng Việt</button>
+          <button class="language-option" type="button" role="option" data-set-language="th"><span class="lang-flag" aria-hidden="true">🇹🇭</span>ไทย</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="workspace" id="workspace" aria-label="商品選択エリア">
+      <aside class="ad-sidebar" id="adSidebar" aria-label="コーヒー広告">
+        <div class="ad-slides" id="adSlides">
+          <img class="ad-slide active" src="assets/ad-poster-1.jpg" alt="こだわりのコーヒー体験" width="848" height="1855" fetchpriority="high">
+          <img class="ad-slide" src="assets/ad-poster-2.jpg" alt="上島珈琲店のこだわりの一杯" width="848" height="1855">
+        </div>
+        <div class="ad-dots" aria-hidden="true"><span class="active"></span><span></span></div>
+      </aside>
+
+      <div class="product-stage" id="productStage">
+        <div class="product-viewport">
+          <div class="product-track" id="productTrack" aria-live="polite"></div>
+        </div>
+        <button class="slide-arrow prev" id="slidePrev" type="button" data-i18n-aria="slidePrev" aria-label="前の商品を見る">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5.5-7 6.5 7 6.5"/></svg>
+        </button>
+        <button class="slide-arrow next" id="slideNext" type="button" data-i18n-aria="slideNext" aria-label="次の商品を見る">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 5.5 7 6.5-7 6.5"/></svg>
+        </button>
+        <div class="pagination" role="group" aria-label="ページネーション">
+          <button class="page-nav prev" id="pagePrevButton" type="button" data-i18n-aria="prevPage" aria-label="前のページ">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+          </button>
+          <div class="page-numbers" id="pageNumbers"></div>
+          <button class="page-nav next" id="pageNextButton" type="button" data-i18n-aria="nextPage" aria-label="次のページ">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+          <span class="page-summary"><span id="pageSummary">1 / 1</span>　<span id="visibleCount">6商品</span></span>
+        </div>
+      </div>
+
+      <aside class="cart-panel closed" id="cartPanel" aria-label="ショッピングカート">
+        <div class="cart-header">
+          <h2 class="cart-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 2-1.6L20 8H6M10 21h.01M17 21h.01"/></svg>
+            <span data-i18n="cart">カート</span> <span class="cart-count" data-cart-count>3</span>
+          </h2>
+          <button class="close-cart" id="closeCart" type="button" data-i18n-aria="cartClose" aria-label="カートを閉じる">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="cart-items" id="cartItems"></div>
+        <div class="cart-footer">
+          <div class="cart-total-row">
+            <span class="cart-total-label" id="cartTotalLabel">合計（<span data-cart-count>3</span>点）</span>
+            <strong class="cart-total" id="cartTotal">¥1,000</strong>
+          </div>
+          <button class="checkout-button" id="checkoutButton" type="button">
+            <span data-i18n="checkout">注文に進む</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"/></svg>
+          </button>
+        </div>
+      </aside>
+
+      <button class="open-cart-button hidden" id="openCart" type="button" data-i18n-aria="cartOpen" aria-label="カートを開く">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 2-1.6L20 8H6M10 21h.01M17 21h.01"/></svg>
+        <span data-i18n="cart">カート</span> <span class="cart-count" data-cart-count>3</span>
+      </button>
+    </section>
+  </main>
+
+  <!-- 调试浮窗：点左侧 LOGO 唤出；默认隐藏，上线前整块移除 -->
+  <div class="debug-dock" id="debugDock">
+    <div class="debug-scrim" data-debug-close></div>
+    <div class="debug-panel" id="debugPanel" role="dialog" aria-label="调试面板">
+      <div class="debug-head">
+        <span class="debug-badge">DEBUG</span>
+        <span class="debug-head-title">测试入口</span>
+        <span class="debug-head-hint">上线前移除</span>
+        <button class="debug-close" type="button" data-debug-close aria-label="关闭">✕</button>
+      </div>
+
+      <section class="debug-group">
+        <p class="debug-label">屏幕尺寸</p>
+        <div class="debug-row">
+          <button class="debug-chip" type="button" data-size-preset="s10">10″ <i>5×2</i></button>
+          <button class="debug-chip" type="button" data-size-preset="m21">21″ <i>5×3</i></button>
+          <button class="debug-chip" type="button" data-size-preset="l27">27″ <i>6×3</i></button>
+          <button class="debug-chip" type="button" data-size-preset="auto">自动</button>
+          <a class="debug-chip" href="setup.html?return=index.html">自定义…</a>
+        </div>
+      </section>
+
+      <section class="debug-group">
+        <p class="debug-label">页面</p>
+        <div class="debug-row">
+          <button class="debug-chip" type="button" data-debug-nav="welcome.html">首页</button>
+          <button class="debug-chip" type="button" data-debug-nav="index.html" aria-current="page">饮品</button>
+          <button class="debug-chip" type="button" data-debug-nav="packaged.html">包装商品</button>
+          <button class="debug-chip" type="button" data-debug-nav="out-of-service.html">故障</button>
+        </div>
+      </section>
+
+      <section class="debug-group">
+        <p class="debug-label">本页开关</p>
+        <div class="debug-row">
+          <button class="demo-control" id="adToggle" type="button" role="switch" aria-checked="true" aria-label="左側広告を切り替える">
+            <span class="demo-badge">DEMO</span>
+            <span class="demo-label"><span data-i18n="adLabel">広告</span> <strong id="adState">ON</strong></span>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </button>
+          <button class="demo-control strike-toggle" id="strikeToggle" type="button" role="switch" aria-checked="true" data-i18n-aria="strikeAria" aria-label="通常価格の表示を切り替える">
+            <span class="demo-badge">DEMO</span>
+            <span class="demo-label"><span data-i18n="strikeLabel">通常価格</span> <strong id="strikeState">ON</strong></span>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </button>
+          <button class="demo-control" id="soldOutToggle" type="button" role="switch" aria-checked="true" aria-label="切换售罄商品演示">
+            <span class="demo-badge">DEMO</span>
+            <span class="demo-label">售罄演示 <strong id="soldOutState">ON</strong></span>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </button>
+          <button class="demo-control" id="cartToggle" type="button" role="switch" aria-checked="true" aria-label="切换购物车功能">
+            <span class="demo-badge">DEMO</span>
+            <span class="demo-label">购物车 <strong id="cartState">ON</strong></span>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </button>
+        </div>
+        <p class="debug-note">购物车关：隐藏右下角购物车，定制页只保留「立即购买」。</p>
+      </section>
+
+      <section class="debug-group">
+        <p class="debug-label">一件无配置</p>
+        <div class="debug-row">
+          <button class="demo-control" id="directModeToggle" type="button" role="switch" aria-checked="false" aria-label="切换一件无配置模式">
+            <span class="demo-badge">DEMO</span>
+            <span class="demo-label">模式 <strong id="directModeState">OFF</strong></span>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </button>
+          <button class="debug-chip" type="button" id="directPaidButton">模拟支付成功</button>
+          <button class="debug-chip" type="button" id="directExpireButton">模拟二维码过期</button>
+        </div>
+        <p class="debug-note">单件直购：无购物车、无选配；点商品弹出支付抽屉，二维码 90 秒有效。</p>
+      </section>
+    </div>
+  </div>
+
+  <!-- 一件无配置：单件直购支付抽屉（默认隐藏，仅 ?mode=direct 使用） -->
+  <div class="direct-layer" id="directLayer" aria-hidden="true">
+    <div class="direct-backdrop" id="directBackdrop"></div>
+    <section class="direct-sheet" role="dialog" aria-modal="true" aria-labelledby="directTitle">
+      <header class="direct-head">
+        <button class="direct-control collapse" id="directCollapse" type="button" data-direct-i18n-aria="collapseAria" aria-label="收起支付抽屉">↓</button>
+        <h2 class="direct-title" id="directTitle" data-direct-i18n="sheetTitle">请扫码支付</h2>
+        <button class="direct-control close" id="directClose" type="button" data-direct-i18n-aria="closeAria" aria-label="关闭支付抽屉">✕</button>
+      </header>
+      <div class="direct-body">
+        <div class="direct-left">
+          <figure class="direct-product-figure is-empty" id="directProductFigure">
+            <img id="directProductImage" src="" alt="" width="380" height="380">
+            <span class="direct-product-fallback" aria-hidden="true">
+              <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 22h32v20a10 10 0 0 1-10 10H24a10 10 0 0 1-10-10V22Z"/><path d="M46 26h5a6 6 0 0 1 0 12h-5M20 14c0-3 3-3 3-6M30 14c0-3 3-3 3-6M40 14c0-3 3-3 3-6"/></svg>
+            </span>
+          </figure>
+          <h3 class="direct-name" id="directProductName">—</h3>
+          <p class="direct-price" id="directProductPrice">¥0</p>
+        </div>
+        <div class="direct-right">
+        <div class="direct-pay-methods" role="group" data-direct-i18n-aria="payMethodsAria" aria-label="支持微信支付、支付宝">
+          <span class="direct-pay-caption" data-direct-i18n="supportedLabel">支持</span>
+          <span class="direct-pay-method is-wechat">
+            <span class="direct-pay-icon" aria-hidden="true"><svg class="direct-pay-mark" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><ellipse cx="19.2" cy="12.9" rx="8.8" ry="8"/><circle class="bubble-eye" cx="16.2" cy="10.4" r="1.25"/><circle class="bubble-eye" cx="21.9" cy="10.4" r="1.25"/><g class="bubble-front"><ellipse cx="12.4" cy="20.4" rx="7.5" ry="6.7"/><path d="M7.1 25.3 6.1 28.4l4-2.1Z"/><circle class="bubble-eye" cx="9.6" cy="18" r="1.1"/><circle class="bubble-eye" cx="14.9" cy="18" r="1.1"/></g></svg></span>
+            <span data-direct-i18n="wechatPay">微信支付</span>
+          </span>
+          <span class="direct-pay-method is-alipay">
+            <span class="direct-pay-icon" aria-hidden="true"><svg class="direct-pay-mark" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><text x="16" y="24.6" text-anchor="middle" font-size="24" font-weight="700">支</text></svg></span>
+            <span data-direct-i18n="alipayPay">支付宝</span>
+          </span>
+        </div>
+          <div class="direct-qr" id="directQrCode" role="img" data-direct-i18n-aria="qrAria" aria-label="订单支付二维码"></div>
+          <p class="direct-hint" data-direct-i18n="qrHint">请使用手机扫描二维码</p>
+          <p class="direct-total" id="directAmount">应付金额 ¥0</p>
+          <p class="direct-timer" id="directTimer">二维码有效 90 秒</p>
+        </div>
+        <div class="direct-overlay" id="directOverlay"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="customization-layer" id="customizationLayer" aria-hidden="true">
+    <div class="customization-backdrop" id="customizationBackdrop"></div>
+    <section class="customization-sheet" role="dialog" aria-modal="true" aria-labelledby="customizationTitle">
+      <header class="customization-header">
+        <button class="sheet-control collapse" id="collapseCustomization" type="button" data-i18n-aria="customize.collapse" data-i18n-title="customize.collapse" aria-label="收起定制面板" title="收起">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <h2 class="customization-title" id="customizationTitle" data-i18n="customize.title">定制饮品</h2>
+        <button class="sheet-control close" id="closeCustomization" type="button" data-i18n-aria="customize.close" data-i18n-title="customize.close" aria-label="关闭并取消本次修改" title="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="customization-body">
+        <section class="custom-product" aria-label="商品信息">
+          <img class="custom-product-image" id="customProductImage" src="product-cutout-27/331-08.webp" alt="カフェラテ" width="380" height="380">
+          <h3 class="custom-product-name" id="customProductName">カフェラテ</h3>
+          <p class="custom-product-price" id="customProductPrice">¥300</p>
+        </section>
+
+        <section class="custom-options" aria-label="饮品定制选项">
+          <div class="option-row" data-group-row="temperature">
+            <span class="option-label" data-i18n="customize.temperature">温度</span>
+            <div class="option-buttons" data-option-group="temperature">
+              <button class="option-button active" type="button" data-value="hot" aria-pressed="true"><span data-i18n="temperature.hot">热饮</span></button>
+              <button class="option-button" type="button" data-value="iced" aria-pressed="false"><span data-i18n="temperature.iced">冷饮</span></button>
+            </div>
+          </div>
+          <div class="option-row" data-group-row="size">
+            <span class="option-label" data-i18n="customize.size">杯型</span>
+            <div class="option-buttons" data-option-group="size">
+              <button class="option-button" type="button" data-value="small" aria-pressed="false"><span data-i18n="size.small">小杯</span></button>
+              <button class="option-button active" type="button" data-value="medium" aria-pressed="true"><span data-i18n="size.medium">中杯</span></button>
+              <button class="option-button" type="button" data-value="large" aria-pressed="false"><span data-i18n="size.large">大杯</span></button>
+            </div>
+          </div>
+          <div class="option-row" data-group-row="sweetness">
+            <span class="option-label" data-i18n="customize.sweetness">甜度</span>
+            <div class="option-buttons" data-option-group="sweetness">
+              <button class="option-button" type="button" data-value="none" aria-pressed="false"><span data-i18n="sweetness.none">无糖</span></button>
+              <button class="option-button" type="button" data-value="light" aria-pressed="false"><span data-i18n="sweetness.light">微糖</span></button>
+              <button class="option-button" type="button" data-value="half" aria-pressed="false"><span data-i18n="sweetness.half">半糖</span></button>
+              <button class="option-button" type="button" data-value="less" aria-pressed="false"><span data-i18n="sweetness.less">少糖</span></button>
+              <button class="option-button active" type="button" data-value="standard" aria-pressed="true"><span data-i18n="sweetness.standard">标准糖</span></button>
+            </div>
+          </div>
+          <div class="option-row" data-group-row="milk">
+            <span class="option-label" data-i18n="customize.milk">奶类</span>
+            <div class="option-buttons" data-option-group="milk">
+              <button class="option-button active" type="button" data-value="milk" aria-pressed="true"><span data-i18n="milk.milk">牛奶</span></button>
+              <button class="option-button" type="button" data-value="lowfat" aria-pressed="false"><span data-i18n="milk.lowfat">低脂奶</span></button>
+              <button class="option-button" type="button" data-value="oat" aria-pressed="false"><span data-i18n="milk.oat">燕麦奶</span></button>
+              <button class="option-button" type="button" data-value="soy" aria-pressed="false"><span data-i18n="milk.soy">豆奶</span></button>
+            </div>
+          </div>
+          <div class="option-row" data-group-row="strength" hidden>
+            <span class="option-label" data-i18n="customize.strength">咖啡浓度</span>
+            <div class="option-buttons" data-option-group="strength">
+              <button class="option-button" type="button" data-value="standard" aria-pressed="false"><span data-i18n="strength.standard">标准</span></button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="customization-footer">
+        <div class="custom-quantity">
+          <span class="custom-quantity-label" data-i18n="customize.quantity">数量</span>
+          <button class="custom-quantity-button" type="button" data-custom-quantity="decrease" data-i18n-aria="decrease" aria-label="减少数量">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14"/></svg>
+          </button>
+          <span class="custom-quantity-value" id="customQuantity">1</span>
+          <button class="custom-quantity-button" type="button" data-custom-quantity="increase" data-i18n-aria="increase" aria-label="增加数量">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+        <div class="custom-total">
+          <span class="custom-total-label" data-i18n="customize.total">合计</span>
+          <strong class="custom-total-value" id="customTotal">¥300</strong>
+        </div>
+        <div class="custom-actions">
+          <button class="custom-action-button primary" id="addCustomizedOrder" type="button">
+            <span data-i18n="customize.submit">加入订单</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"/></svg>
+          </button>
+          <button class="custom-action-button secondary" id="buyCustomizedNow" type="button">
+            <span data-i18n="customize.buyNow">立即购买</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"/></svg>
+          </button>
+        </div>
+      </footer>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="order-limit-layer" id="orderLimitLayer" role="status" aria-live="assertive" hidden>
+    <div class="order-limit-notice">
+      <span class="order-limit-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.4v5.6M12 16.7h.01"/></svg>
+      </span>
+      <p class="order-limit-text" id="orderLimitText">已达单笔订单上限，单笔最多 3 件商品</p>
+    </div>
+  </div>
+
+  <script src="assets/qrcode.min.js"></script>
+  <script>
+    const I18N = {
+      ja: {
+        packaged: "包装商品",
+        packagedAria: "包装商品画面へ切り替える",
+        langName: "日本語",
+        contact: "お問い合わせ",
+        home: "ホーム",
+        homeAria: "ホームに戻る",
+        fault: "故障",
+        faultAria: "故障画面を表示（Demo）",
+        deviceSize: "サイズ",
+        deviceSizeAria: "画面サイズ設定を開く（Demo）",
+        rotateTitle: "横画面でご利用ください",
+        rotateText: "この画面は横向き専用です。端末を回転してご利用ください。",
+        adLabel: "広告",
+        adOn: "広告 ON：{n}商品を表示しています。",
+        adOff: "広告 OFF：{n}商品を表示しています。",
+        strikeLabel: "通常価格",
+        strikeAria: "通常価格（二重価格）の表示を切り替える",
+        strikeOn: "通常価格を表示しています。",
+        strikeOff: "通常価格を非表示にしました。",
+        date: "11月4日 23:40",
+        categories: { all: "すべて", coffee: "コーヒー", milkTea: "ミルクティー", other: "その他のドリンク" },
+        categoryToast: "{name}：デモ商品を表示しています。",
+        items: "{n}商品",
+        pageOf: "{current} / {total}",
+        pageNumber: "ページ {n}",
+        slidePrev: "前の商品を見る",
+        slideNext: "次の商品を見る",
+        prevPage: "前のページ",
+        nextPage: "次のページ",
+        firstPage: "最初のページです。",
+        demoPage: "デモでは1ページ目を表示しています。",
+        cart: "カート",
+        cartOpen: "カートを開く",
+        cartClose: "カートを閉じる",
+        cartOn: "カートをオンにしました。",
+        cartOff: "カートをオフにしました。カスタマイズ後、そのまま購入できます。",
+        cartTotal: "合計（{n}点）",
+        checkout: "注文に進む",
+        emptyCart: "カートに商品がありません。<br>商品の「＋」から追加してください。",
+        selectProduct: "商品を選択してください。",
+        added: "{name}をカートに追加しました。",
+        addedCustom: "{name} × {qty}を注文に追加しました。",
+        limitReached: "1回のご注文は最大 {max} 点までです",
+        customizeAria: "{name}をカスタマイズ",
+        addAria: "{name}をカートに追加",
+        removeAria: "{name}を削除",
+        qtyAria: "{name}の数量",
+        decrease: "数量を減らす",
+        increase: "数量を増やす",
+        languageMenu: "言語",
+        customize: {
+          title: "カスタマイズ", collapse: "パネルを閉じる", close: "カスタマイズを終了",
+          temperature: "温度", size: "杯型", sweetness: "甘さ", milk: "ミルク", strength: "コーヒーの濃さ",
+          quantity: "数量", total: "合計", submit: "注文に追加", buyNow: "今すぐ購入"
+        },
+        temperature: { hot: "ホット", iced: "アイス" },
+        tags: { best: "冬の売れ筋", bogo: "2点目半額", limited: "当店限定", new: "新発売", top: "人気 No.1" },
+        size: { small: "スモール", medium: "レギュラー", large: "ラージ", regular: "レギュラー" },
+        sweetness: { none: "無糖", light: "微糖", half: "半糖", less: "甘さ控えめ", standard: "標準" },
+        milk: { milk: "ミルク", lowfat: "低脂肪乳", oat: "オーツミルク", soy: "豆乳" },
+        strength: { standard: "標準" },
+        products: {
+          1: { name: "アイスアメリカーノ" },
+          2: { name: "キャラメルマキアート" },
+          3: { name: "アイスラテ" },
+          4: { name: "アイスモカ" },
+          5: { name: "エスプレッソ" },
+          6: { name: "アイス フラットホワイト" },
+          7: { name: "モカ フラペチーノ" },
+          8: { name: "カフェラテ" },
+          9: { name: "フラットホワイト" },
+          10: { name: "コールドブリュー アメリカーノ" },
+          11: { name: "スノーキャップ モカ" },
+          12: { name: "ホットラテ" },
+          13: { name: "キャラメルラテ" },
+          14: { name: "ダブル アイスアメリカーノ" },
+          15: { name: "シーソルト キャラメルラテ" },
+          16: { name: "バニラ アイスラテ" },
+          17: { name: "レモン コールドブリュー" },
+          18: { name: "ホリデー スノーキャップ モカ" },
+          19: { name: "キャラメル ブリュレラテ" },
+          20: { name: "抹茶ココナッツ フラッペ" },
+          21: { name: "ココナッツ アイスコーヒー" },
+          22: { name: "バニララテ" },
+          23: { name: "ハイビスカス コールドブリュー" },
+          24: { name: "オレンジ抹茶" },
+          25: { name: "ダブルレイヤー キャラメルマキアート" },
+          26: { name: "マンゴーフラッペ" },
+          27: { name: "クリームトップ アイスモカ" }
+        }
+      },
+      zh: {
+        packaged: "预包装",
+        packagedAria: "切换到预包装商品页",
+        langName: "简体中文",
+        contact: "联系我们",
+        home: "首页",
+        homeAria: "返回首页",
+        fault: "故障",
+        faultAria: "显示故障页面（Demo）",
+        deviceSize: "尺寸",
+        deviceSizeAria: "打开屏幕尺寸设置（Demo）",
+        rotateTitle: "请横屏使用",
+        rotateText: "本界面为横屏布局，请将设备旋转至横向后使用。",
+        adLabel: "广告",
+        adOn: "广告 开：显示 {n} 件商品。",
+        adOff: "广告 关：显示 {n} 件商品。",
+        strikeLabel: "划线价",
+        strikeAria: "切换划线原价显示",
+        strikeOn: "已显示划线原价。",
+        strikeOff: "已隐藏划线原价。",
+        date: "11月4日 23:40",
+        categories: { all: "全部", coffee: "咖啡", milkTea: "奶茶", other: "其他饮品" },
+        categoryToast: "{name}：正在展示演示商品。",
+        items: "{n} 件商品",
+        pageOf: "{current} / {total}",
+        pageNumber: "第 {n} 页",
+        slidePrev: "查看前面的商品",
+        slideNext: "查看后面的商品",
+        prevPage: "上一页",
+        nextPage: "下一页",
+        firstPage: "已经是第一页。",
+        demoPage: "演示中仅展示第 1 页。",
+        cart: "购物车",
+        cartOpen: "打开购物车",
+        cartClose: "关闭购物车",
+        cartOn: "购物车已开启。",
+        cartOff: "购物车已关闭，定制后可直接购买。",
+        cartTotal: "合计（{n} 件）",
+        checkout: "去结算",
+        emptyCart: "购物车中还没有商品。<br>点击商品的「＋」即可添加。",
+        selectProduct: "请先选择商品。",
+        added: "已将{name}加入购物车。",
+        addedCustom: "已添加 {name} × {qty}。",
+        limitReached: "已达单笔订单上限，单笔最多 {max} 件商品",
+        customizeAria: "定制{name}",
+        addAria: "将{name}加入购物车",
+        removeAria: "删除{name}",
+        qtyAria: "{name}的数量",
+        decrease: "减少数量",
+        increase: "增加数量",
+        languageMenu: "语言",
+        customize: {
+          title: "定制饮品", collapse: "收起定制面板", close: "关闭并取消本次修改",
+          temperature: "温度", size: "杯型", sweetness: "甜度", milk: "奶类", strength: "咖啡浓度",
+          quantity: "数量", total: "合计", submit: "加入订单", buyNow: "立即购买"
+        },
+        temperature: { hot: "热饮", iced: "冷饮" },
+        tags: { best: "冬日畅销", bogo: "第二件半价", limited: "本店限量", new: "新品上市", top: "人气 No.1" },
+        size: { small: "小杯", medium: "中杯", large: "大杯", regular: "标准杯" },
+        sweetness: { none: "无糖", light: "微糖", half: "半糖", less: "少糖", standard: "标准糖" },
+        milk: { milk: "牛奶", lowfat: "低脂奶", oat: "燕麦奶", soy: "豆奶" },
+        strength: { standard: "标准" },
+        products: {
+          1: { name: "冰美式" },
+          2: { name: "焦糖玛奇朵" },
+          3: { name: "冰拿铁" },
+          4: { name: "冰摩卡" },
+          5: { name: "意式浓缩" },
+          6: { name: "冰澳白" },
+          7: { name: "摩卡星冰乐" },
+          8: { name: "经典拿铁" },
+          9: { name: "馥芮白" },
+          10: { name: "冷萃美式" },
+          11: { name: "雪顶摩卡" },
+          12: { name: "热拿铁" },
+          13: { name: "焦糖拿铁" },
+          14: { name: "双份冰美式" },
+          15: { name: "海盐焦糖拿铁" },
+          16: { name: "香草冰拿铁" },
+          17: { name: "柠檬冷萃" },
+          18: { name: "节日雪顶摩卡" },
+          19: { name: "焦糖布蕾拿铁" },
+          20: { name: "抹茶椰香冰沙" },
+          21: { name: "椰香冰咖啡" },
+          22: { name: "香草拿铁" },
+          23: { name: "洛神花冷萃" },
+          24: { name: "香橙抹茶" },
+          25: { name: "双层焦糖玛奇朵" },
+          26: { name: "芒果冰沙" },
+          27: { name: "奶盖冰摩卡" }
+        }
+      },
+      en: {
+        packaged: "Packaged",
+        packagedAria: "Switch to the packaged products screen",
+        langName: "English",
+        contact: "Contact",
+        home: "Home",
+        homeAria: "Back to home",
+        fault: "Fault",
+        faultAria: "Show out-of-service screen (Demo)",
+        deviceSize: "Size",
+        deviceSizeAria: "Open screen size setup (Demo)",
+        rotateTitle: "Please rotate to landscape",
+        rotateText: "This screen is built for landscape orientation. Please rotate your device.",
+        adLabel: "Ads",
+        adOn: "Ads ON: showing {n} items.",
+        adOff: "Ads OFF: showing {n} items.",
+        strikeLabel: "List price",
+        strikeAria: "Toggle list price display",
+        strikeOn: "List prices shown.",
+        strikeOff: "List prices hidden.",
+        date: "Nov 4, 23:40",
+        categories: { all: "All", coffee: "Coffee", milkTea: "Milk tea", other: "Other drinks" },
+        categoryToast: "{name}: showing demo products.",
+        items: "{n} items",
+        pageOf: "{current} / {total}",
+        pageNumber: "Page {n}",
+        slidePrev: "Previous products",
+        slideNext: "Next products",
+        prevPage: "Previous page",
+        nextPage: "Next page",
+        firstPage: "This is the first page.",
+        demoPage: "Demo shows page 1 only.",
+        cart: "Cart",
+        cartOpen: "Open cart",
+        cartClose: "Close cart",
+        cartOn: "Cart turned on.",
+        cartOff: "Cart turned off. Buy directly after customizing.",
+        cartTotal: "Total ({n} items)",
+        checkout: "Checkout",
+        emptyCart: "Your cart is empty.<br>Tap “+” on a product to add it.",
+        selectProduct: "Please select a product.",
+        added: "{name} added to cart.",
+        addedCustom: "{name} × {qty} added to your order.",
+        limitReached: "Order limit reached — a single order can contain up to {max} items",
+        customizeAria: "Customize {name}",
+        addAria: "Add {name} to cart",
+        removeAria: "Remove {name}",
+        qtyAria: "Quantity of {name}",
+        decrease: "Decrease quantity",
+        increase: "Increase quantity",
+        languageMenu: "Language",
+        customize: {
+          title: "Customize", collapse: "Collapse panel", close: "Close and discard changes",
+          temperature: "Temperature", size: "Size", sweetness: "Sweetness", milk: "Milk", strength: "Coffee strength",
+          quantity: "Quantity", total: "Total", submit: "Add to order", buyNow: "Buy now"
+        },
+        temperature: { hot: "Hot", iced: "Iced" },
+        tags: { best: "Winter favorite", bogo: "2nd 50% off", limited: "Store limited", new: "New arrival", top: "No.1 seller" },
+        size: { small: "Small", medium: "Medium", large: "Large", regular: "Regular" },
+        sweetness: { none: "No sugar", light: "Light", half: "Half", less: "Less", standard: "Standard" },
+        milk: { milk: "Milk", lowfat: "Low-fat", oat: "Oat", soy: "Soy" },
+        strength: { standard: "Standard" },
+        products: {
+          1: { name: "Iced Americano" },
+          2: { name: "Caramel Macchiato" },
+          3: { name: "Iced Latte" },
+          4: { name: "Iced Mocha" },
+          5: { name: "Espresso" },
+          6: { name: "Iced Flat White" },
+          7: { name: "Mocha Frappuccino" },
+          8: { name: "Café Latte" },
+          9: { name: "Flat White" },
+          10: { name: "Cold Brew Americano" },
+          11: { name: "Snowcap Mocha" },
+          12: { name: "Hot Latte" },
+          13: { name: "Caramel Latte" },
+          14: { name: "Double Iced Americano" },
+          15: { name: "Sea Salt Caramel Latte" },
+          16: { name: "Vanilla Iced Latte" },
+          17: { name: "Lemon Cold Brew" },
+          18: { name: "Holiday Snowcap Mocha" },
+          19: { name: "Caramel Brûlée Latte" },
+          20: { name: "Matcha Coconut Frappe" },
+          21: { name: "Coconut Iced Coffee" },
+          22: { name: "Vanilla Latte" },
+          23: { name: "Hibiscus Cold Brew" },
+          24: { name: "Orange Matcha" },
+          25: { name: "Double Layer Caramel Macchiato" },
+          26: { name: "Mango Frappe" },
+          27: { name: "Cream Top Iced Mocha" }
+        }
+      },
+      ko: {
+        packaged: "패키지",
+        packagedAria: "패키지 상품 화면으로 전환",
+        langName: "한국어",
+        contact: "문의",
+        home: "홈",
+        homeAria: "홈으로 이동",
+        fault: "고장",
+        faultAria: "고장 화면 표시 (Demo)",
+        deviceSize: "크기",
+        deviceSizeAria: "화면 크기 설정 열기 (Demo)",
+        rotateTitle: "가로 화면으로 사용해 주세요",
+        rotateText: "이 화면은 가로 방향 전용입니다. 기기를 가로로 돌려 주세요.",
+        adLabel: "광고",
+        adOn: "광고 켜짐: {n}개 상품 표시",
+        adOff: "광고 꺼짐: {n}개 상품 표시",
+        strikeLabel: "정상가",
+        strikeAria: "정상가 표시 전환",
+        strikeOn: "정상가를 표시합니다.",
+        strikeOff: "정상가를 숨겼습니다.",
+        date: "11월 4일 23:40",
+        categories: { all: "전체", coffee: "커피", milkTea: "밀크티", other: "기타 음료" },
+        categoryToast: "{name}: 데모 상품을 표시합니다.",
+        items: "{n}개 상품",
+        pageOf: "{current} / {total}",
+        pageNumber: "{n}페이지",
+        slidePrev: "이전 상품 보기",
+        slideNext: "다음 상품 보기",
+        prevPage: "이전 페이지",
+        nextPage: "다음 페이지",
+        firstPage: "첫 페이지입니다.",
+        demoPage: "데모에서는 1페이지만 표시합니다.",
+        cart: "장바구니",
+        cartOpen: "장바구니 열기",
+        cartClose: "장바구니 닫기",
+        cartOn: "장바구니를 켰습니다.",
+        cartOff: "장바구니를 껐습니다. 옵션 선택 후 바로 구매할 수 있습니다.",
+        cartTotal: "합계 ({n}개)",
+        checkout: "주문하기",
+        emptyCart: "장바구니가 비어 있습니다.<br>상품의 “+”를 눌러 추가하세요.",
+        selectProduct: "상품을 선택해 주세요.",
+        added: "{name}을(를) 장바구니에 담았습니다.",
+        addedCustom: "{name} × {qty}을(를) 주문에 추가했습니다.",
+        limitReached: "주문 한도에 도달했습니다 — 1회 주문은 최대 {max}개까지 가능합니다",
+        customizeAria: "{name} 커스터마이즈",
+        addAria: "{name} 장바구니에 담기",
+        removeAria: "{name} 삭제",
+        qtyAria: "{name} 수량",
+        decrease: "수량 줄이기",
+        increase: "수량 늘리기",
+        languageMenu: "언어",
+        customize: {
+          title: "커스터마이즈", collapse: "패널 접기", close: "닫고 변경 취소",
+          temperature: "온도", size: "사이즈", sweetness: "당도", milk: "우유", strength: "커피 농도",
+          quantity: "수량", total: "합계", submit: "주문에 추가", buyNow: "바로 구매"
+        },
+        temperature: { hot: "핫", iced: "아이스" },
+        tags: { best: "겨울 베스트", bogo: "두 번째 반값", limited: "매장 한정", new: "신제품", top: "인기 1위" },
+        size: { small: "스몰", medium: "미디엄", large: "라지", regular: "레귤러" },
+        sweetness: { none: "무당", light: "약간", half: "반", less: "적게", standard: "표준" },
+        milk: { milk: "우유", lowfat: "저지방", oat: "오트", soy: "두유" },
+        strength: { standard: "표준" },
+        products: {
+          1: { name: "아이스 아메리카노" },
+          2: { name: "카라멜 마키아토" },
+          3: { name: "아이스 라테" },
+          4: { name: "아이스 모카" },
+          5: { name: "에스프레소" },
+          6: { name: "아이스 플랫 화이트" },
+          7: { name: "모카 프라페노" },
+          8: { name: "카페 라테" },
+          9: { name: "플랫 화이트" },
+          10: { name: "콜드브루 아메리카노" },
+          11: { name: "스노우캡 모카" },
+          12: { name: "핫 라테" },
+          13: { name: "카라멜 라테" },
+          14: { name: "더블 아이스 아메리카노" },
+          15: { name: "씨솔트 캐러멜 라테" },
+          16: { name: "바닐라 아이스 라테" },
+          17: { name: "레몬 콜드브루" },
+          18: { name: "홀리데이 스노우캡 모카" },
+          19: { name: "카라멜 브륄레 라테" },
+          20: { name: "말차 코코넛 프라페" },
+          21: { name: "코코넛 아이스 커피" },
+          22: { name: "바닐라 라테" },
+          23: { name: "히비스커스 콜드브루" },
+          24: { name: "오렌지 말차" },
+          25: { name: "더블 레이어 카라멜 마키아토" },
+          26: { name: "망고 프라페" },
+          27: { name: "크림 토핑 아이스 모카" }
+        }
+      },
+      fr: {
+        packaged: "Produits emballés",
+        packagedAria: "Passer à l'écran des produits emballés",
+        langName: "Français",
+        contact: "Contact",
+        home: "Accueil",
+        homeAria: "Retour à l'accueil",
+        fault: "Panne",
+        faultAria: "Afficher l'écran hors service (démo)",
+        deviceSize: "Taille",
+        deviceSizeAria: "Ouvrir les réglages de taille d'écran (démo)",
+        rotateTitle: "Veuillez passer en mode paysage",
+        rotateText: "Cet écran est conçu pour le mode paysage. Veuillez tourner l'appareil.",
+        adLabel: "Pub",
+        adOn: "Pub activée : {n} produits affichés.",
+        adOff: "Pub désactivée : {n} produits affichés.",
+        strikeLabel: "Prix barré",
+        strikeAria: "Afficher ou masquer le prix barré",
+        strikeOn: "Prix barrés affichés.",
+        strikeOff: "Prix barrés masqués.",
+        date: "4 nov. 23:40",
+        categories: { all: "Tout", coffee: "Café", milkTea: "Thé au lait", other: "Autres boissons" },
+        categoryToast: "{name} : produits de démonstration affichés.",
+        items: "{n} produits",
+        pageOf: "{current} / {total}",
+        pageNumber: "Page {n}",
+        slidePrev: "Produits précédents",
+        slideNext: "Produits suivants",
+        prevPage: "Page précédente",
+        nextPage: "Page suivante",
+        firstPage: "Vous êtes sur la première page.",
+        demoPage: "La démo affiche uniquement la page 1.",
+        cart: "Panier",
+        cartOpen: "Ouvrir le panier",
+        cartClose: "Fermer le panier",
+        cartOn: "Panier activé.",
+        cartOff: "Panier désactivé. Achat direct après personnalisation.",
+        cartTotal: "Total ({n} articles)",
+        checkout: "Commander",
+        emptyCart: "Votre panier est vide.<br>Touchez « + » sur un produit pour l'ajouter.",
+        selectProduct: "Veuillez choisir un produit.",
+        added: "{name} ajouté au panier.",
+        addedCustom: "{name} × {qty} ajouté à la commande.",
+        limitReached: "Limite atteinte — une commande contient au maximum {max} articles",
+        customizeAria: "Personnaliser {name}",
+        addAria: "Ajouter {name} au panier",
+        removeAria: "Retirer {name}",
+        qtyAria: "Quantité de {name}",
+        decrease: "Diminuer la quantité",
+        increase: "Augmenter la quantité",
+        languageMenu: "Langue",
+        customize: {
+          title: "Personnaliser", collapse: "Réduire le panneau", close: "Fermer et annuler les modifications",
+          temperature: "Température", size: "Format", sweetness: "Sucre", milk: "Lait", strength: "Intensité du café",
+          quantity: "Quantité", total: "Total", submit: "Ajouter à la commande", buyNow: "Acheter maintenant"
+        },
+        temperature: { hot: "Chaud", iced: "Glacé" },
+        tags: { best: "Best-seller d'hiver", bogo: "2e à -50 %", limited: "Série limitée", new: "Nouveauté", top: "N°1 des ventes" },
+        size: { small: "Petit", medium: "Moyen", large: "Grand", regular: "Classique" },
+        sweetness: { none: "Sans sucre", light: "Léger", half: "Moitié", less: "Peu sucré", standard: "Normal" },
+        milk: { milk: "Lait", lowfat: "Écrémé", oat: "Avoine", soy: "Soja" },
+        strength: { standard: "Standard" },
+        products: {
+          1: { name: "Americano glacé" },
+          2: { name: "Macchiato caramel" },
+          3: { name: "Latte glacé" },
+          4: { name: "Moka glacé" },
+          5: { name: "Espresso" },
+          6: { name: "Flat White glacé" },
+          7: { name: "Frappuccino moka" },
+          8: { name: "Café latte" },
+          9: { name: "Flat White" },
+          10: { name: "Americano cold brew" },
+          11: { name: "Moka crème" },
+          12: { name: "Latte chaud" },
+          13: { name: "Latte caramel" },
+          14: { name: "Americano double" },
+          15: { name: "Latte caramel salé" },
+          16: { name: "Latte glacé vanille" },
+          17: { name: "Cold brew citron" },
+          18: { name: "Moka crème des fêtes" },
+          19: { name: "Latte caramel brûlée" },
+          20: { name: "Frappé matcha coco" },
+          21: { name: "Café glacé coco" },
+          22: { name: "Latte vanille" },
+          23: { name: "Cold brew hibiscus" },
+          24: { name: "Matcha orange" },
+          25: { name: "Macchiato double" },
+          26: { name: "Frappé mangue" },
+          27: { name: "Moka glacé crème" }
+        }
+      },
+      vi: {
+        packaged: "Sản phẩm đóng gói",
+        packagedAria: "Chuyển sang màn hình sản phẩm đóng gói",
+        langName: "Tiếng Việt",
+        contact: "Liên hệ",
+        home: "Trang chủ",
+        homeAria: "Về trang chủ",
+        fault: "Sự cố",
+        faultAria: "Hiển thị màn hình ngừng phục vụ (Demo)",
+        deviceSize: "Cỡ",
+        deviceSizeAria: "Mở cài đặt kích thước màn hình (Demo)",
+        rotateTitle: "Vui lòng xoay ngang",
+        rotateText: "Màn hình này dành cho chế độ ngang. Vui lòng xoay thiết bị.",
+        adLabel: "Quảng cáo",
+        adOn: "Bật quảng cáo: hiển thị {n} sản phẩm.",
+        adOff: "Tắt quảng cáo: hiển thị {n} sản phẩm.",
+        strikeLabel: "Giá gốc",
+        strikeAria: "Bật tắt hiển thị giá gốc",
+        strikeOn: "Đã hiển thị giá gốc.",
+        strikeOff: "Đã ẩn giá gốc.",
+        date: "4 thg 11, 23:40",
+        categories: { all: "Tất cả", coffee: "Cà phê", milkTea: "Trà sữa", other: "Đồ uống khác" },
+        categoryToast: "{name}: đang hiển thị sản phẩm demo.",
+        items: "{n} sản phẩm",
+        pageOf: "{current} / {total}",
+        pageNumber: "Trang {n}",
+        slidePrev: "Sản phẩm trước",
+        slideNext: "Sản phẩm sau",
+        prevPage: "Trang trước",
+        nextPage: "Trang sau",
+        firstPage: "Đây là trang đầu tiên.",
+        demoPage: "Bản demo chỉ hiển thị trang 1.",
+        cart: "Giỏ hàng",
+        cartOpen: "Mở giỏ hàng",
+        cartClose: "Đóng giỏ hàng",
+        cartOn: "Đã bật giỏ hàng.",
+        cartOff: "Đã tắt giỏ hàng. Có thể mua ngay sau khi tùy chỉnh.",
+        cartTotal: "Tổng cộng ({n} món)",
+        checkout: "Thanh toán",
+        emptyCart: "Giỏ hàng đang trống.<br>Nhấn «+» trên sản phẩm để thêm.",
+        selectProduct: "Vui lòng chọn sản phẩm.",
+        added: "Đã thêm {name} vào giỏ hàng.",
+        addedCustom: "Đã thêm {name} × {qty} vào đơn.",
+        limitReached: "Đã đạt giới hạn — mỗi đơn tối đa {max} món",
+        customizeAria: "Tùy chỉnh {name}",
+        addAria: "Thêm {name} vào giỏ",
+        removeAria: "Xóa {name}",
+        qtyAria: "Số lượng {name}",
+        decrease: "Giảm số lượng",
+        increase: "Tăng số lượng",
+        languageMenu: "Ngôn ngữ",
+        customize: {
+          title: "Tùy chỉnh", collapse: "Thu gọn bảng", close: "Đóng và hủy thay đổi",
+          temperature: "Nhiệt độ", size: "Cỡ ly", sweetness: "Đường", milk: "Sữa", strength: "Độ đậm cà phê",
+          quantity: "Số lượng", total: "Tổng cộng", submit: "Thêm vào đơn", buyNow: "Mua ngay"
+        },
+        temperature: { hot: "Nóng", iced: "Đá" },
+        tags: { best: "Bán chạy mùa đông", bogo: "Ly 2 giảm 50%", limited: "Số lượng có hạn", new: "Mới ra mắt", top: "Bán chạy số 1" },
+        size: { small: "Nhỏ", medium: "Vừa", large: "Lớn", regular: "Tiêu chuẩn" },
+        sweetness: { none: "Không đường", light: "Ít đường", half: "Nửa đường", less: "Giảm đường", standard: "Tiêu chuẩn" },
+        milk: { milk: "Sữa", lowfat: "Tách béo", oat: "Yến mạch", soy: "Đậu nành" },
+        strength: { standard: "Tiêu chuẩn" },
+        products: {
+          1: { name: "Americano đá" },
+          2: { name: "Macchiato caramel" },
+          3: { name: "Latte đá" },
+          4: { name: "Mocha đá" },
+          5: { name: "Espresso" },
+          6: { name: "Flat White đá" },
+          7: { name: "Frappuccino mocha" },
+          8: { name: "Latte" },
+          9: { name: "Flat White" },
+          10: { name: "Americano ủ lạnh" },
+          11: { name: "Mocha kem tươi" },
+          12: { name: "Latte nóng" },
+          13: { name: "Latte caramel" },
+          14: { name: "Americano đá 2 shot" },
+          15: { name: "Latte caramel muối" },
+          16: { name: "Latte đá vani" },
+          17: { name: "Cold brew chanh" },
+          18: { name: "Mocha kem ngày lễ" },
+          19: { name: "Latte caramel brûlée" },
+          20: { name: "Matcha dừa xay" },
+          21: { name: "Cà phê đá dừa" },
+          22: { name: "Latte vani" },
+          23: { name: "Cold brew dâm bụt" },
+          24: { name: "Matcha cam" },
+          25: { name: "Macchiato 2 lớp" },
+          26: { name: "Frappuccino xoài" },
+          27: { name: "Mocha đá kem tươi" }
+        }
+      },
+      th: {
+        packaged: "สินค้าบรรจุภัณฑ์",
+        packagedAria: "สลับไปหน้าสินค้าบรรจุภัณฑ์",
+        langName: "ไทย",
+        contact: "ติดต่อเรา",
+        home: "หน้าแรก",
+        homeAria: "กลับหน้าแรก",
+        fault: "ขัดข้อง",
+        faultAria: "แสดงหน้าขัดข้อง (Demo)",
+        deviceSize: "ขนาด",
+        deviceSizeAria: "เปิดตั้งค่าขนาดหน้าจอ (Demo)",
+        rotateTitle: "กรุณาใช้แนวนอน",
+        rotateText: "หน้าจอนี้ออกแบบสำหรับแนวนอน กรุณาหมุนอุปกรณ์",
+        adLabel: "โฆษณา",
+        adOn: "เปิดโฆษณา: แสดง {n} รายการ",
+        adOff: "ปิดโฆษณา: แสดง {n} รายการ",
+        strikeLabel: "ราคาปกติ",
+        strikeAria: "สลับการแสดงราคาปกติ",
+        strikeOn: "แสดงราคาปกติแล้ว",
+        strikeOff: "ซ่อนราคาปกติแล้ว",
+        date: "4 พ.ย. 23:40",
+        categories: { all: "ทั้งหมด", coffee: "กาแฟ", milkTea: "ชานม", other: "เครื่องดื่มอื่น ๆ" },
+        categoryToast: "{name}: กำลังแสดงสินค้าตัวอย่าง",
+        items: "{n} รายการ",
+        pageOf: "{current} / {total}",
+        pageNumber: "หน้า {n}",
+        slidePrev: "สินค้าก่อนหน้า",
+        slideNext: "สินค้าถัดไป",
+        prevPage: "หน้าก่อน",
+        nextPage: "หน้าถัดไป",
+        firstPage: "นี่คือหน้าแรก",
+        demoPage: "เดโมแสดงเฉพาะหน้า 1",
+        cart: "ตะกร้า",
+        cartOpen: "เปิดตะกร้า",
+        cartClose: "ปิดตะกร้า",
+        cartOn: "เปิดตะกร้าแล้ว",
+        cartOff: "ปิดตะกร้าแล้ว ปรับแต่งเสร็จสามารถซื้อได้ทันที",
+        cartTotal: "รวม ({n} ชิ้น)",
+        checkout: "สั่งซื้อ",
+        emptyCart: "ตะกร้ายังว่างอยู่<br>กด «+» ที่สินค้าเพื่อเพิ่ม",
+        selectProduct: "กรุณาเลือกสินค้า",
+        added: "เพิ่ม {name} ลงตะกร้าแล้ว",
+        addedCustom: "เพิ่ม {name} × {qty} ในคำสั่งซื้อแล้ว",
+        limitReached: "ถึงขีดจำกัดแล้ว — หนึ่งคำสั่งซื้อสูงสุด {max} ชิ้น",
+        customizeAria: "ปรับแต่ง {name}",
+        addAria: "เพิ่ม {name} ลงตะกร้า",
+        removeAria: "ลบ {name}",
+        qtyAria: "จำนวน {name}",
+        decrease: "ลดจำนวน",
+        increase: "เพิ่มจำนวน",
+        languageMenu: "ภาษา",
+        customize: {
+          title: "ปรับแต่ง", collapse: "ย่อแผง", close: "ปิดและยกเลิกการแก้ไข",
+          temperature: "อุณหภูมิ", size: "ขนาดแก้ว", sweetness: "ความหวาน", milk: "นม", strength: "ความเข้มกาแฟ",
+          quantity: "จำนวน", total: "รวม", submit: "เพิ่มในคำสั่งซื้อ", buyNow: "ซื้อทันที"
+        },
+        temperature: { hot: "ร้อน", iced: "เย็น" },
+        tags: { best: "ขายดีฤดูหนาว", bogo: "แก้วที่ 2 ลด 50%", limited: "จำนวนจำกัด", new: "สินค้าใหม่", top: "ขายดีอันดับ 1" },
+        size: { small: "เล็ก", medium: "กลาง", large: "ใหญ่", regular: "มาตรฐาน" },
+        sweetness: { none: "ไม่หวาน", light: "หวานน้อย", half: "หวานครึ่ง", less: "ลดหวาน", standard: "มาตรฐาน" },
+        milk: { milk: "นมสด", lowfat: "พร่องมันเนย", oat: "ข้าวโอ๊ต", soy: "ถั่วเหลือง" },
+        strength: { standard: "มาตรฐาน" },
+        products: {
+          1: { name: "อเมริกาโน่เย็น" },
+          2: { name: "คาราเมลมัคคิอาโต้" },
+          3: { name: "ลาเต้เย็น" },
+          4: { name: "มอคค่าเย็น" },
+          5: { name: "เอสเพรสโซ่" },
+          6: { name: "แฟลตไวท์เย็น" },
+          7: { name: "มอคค่าปั่น" },
+          8: { name: "คาเฟ่ลาเต้" },
+          9: { name: "แฟลตไวท์" },
+          10: { name: "อเมริกาโน่โคลด์บรูว์" },
+          11: { name: "มอคค่าหน้าครีม" },
+          12: { name: "ลาเต้ร้อน" },
+          13: { name: "คาราเมลลาเต้" },
+          14: { name: "อเมริกาโน่เย็นดับเบิ้ล" },
+          15: { name: "คาราเมลลาเต้เกลือทะเล" },
+          16: { name: "วานิลลาลาเต้เย็น" },
+          17: { name: "โคลด์บรูว์มะนาว" },
+          18: { name: "มอคค่าครีมเทศกาล" },
+          19: { name: "คาราเมลบรูเล่ลาเต้" },
+          20: { name: "มัทฉะมะพร้าวปั่น" },
+          21: { name: "กาแฟเย็นมะพร้าว" },
+          22: { name: "วานิลลาลาเต้" },
+          23: { name: "โคลด์บรูว์กระเจี๊ยบ" },
+          24: { name: "มัทฉะส้ม" },
+          25: { name: "คาราเมลมัคคิอาโต้สองชั้น" },
+          26: { name: "มะม่วงปั่น" },
+          27: { name: "มอคค่าเย็นหน้าครีม" }
+        }
+      }
+    };
+
+    const MAX_ORDER_ITEMS = 3;
+    const products = [
+      { id: 1, price: 320, image: "product-cutout-27/331-01.webp", temperature: "iced", tag: "top" },
+      { id: 2, price: 380, image: "product-cutout-27/331-02.webp", temperature: "iced", options: { groups: { temperature: ["iced"], size: ["medium"], sweetness: ["standard"], milk: ["milk"] } } },
+      { id: 3, price: 350, image: "product-cutout-27/331-03.webp", temperature: "iced", tag: "bogo", options: { groups: { strength: ["standard"] } } },
+      { id: 4, price: 400, image: "product-cutout-27/331-04.webp", temperature: "iced" },
+      { id: 5, price: 280, image: "product-cutout-27/331-05.webp", temperature: "hot", tag: "best" },
+      { id: 6, price: 360, image: "product-cutout-27/331-06.webp", temperature: "iced" },
+      { id: 7, price: 420, image: "product-cutout-27/331-07.webp", temperature: "iced", tag: "limited" },
+      { id: 8, price: 340, image: "product-cutout-27/331-08.webp", temperature: "hot" },
+      { id: 9, price: 360, image: "product-cutout-27/331-09.webp", temperature: "hot" },
+      { id: 10, price: 300, image: "product-cutout-27/332-01.webp", temperature: "iced" },
+      { id: 11, price: 400, image: "product-cutout-27/332-02.webp", temperature: "iced" },
+      { id: 12, price: 340, image: "product-cutout-27/332-03.webp", temperature: "hot", tag: "best" },
+      { id: 13, price: 380, image: "product-cutout-27/332-04.webp", temperature: "hot", tag: "top" },
+      { id: 14, price: 320, image: "product-cutout-27/332-05.webp", temperature: "iced" },
+      { id: 15, price: 390, image: "product-cutout-27/332-06.webp", temperature: "iced" },
+      { id: 16, price: 370, image: "product-cutout-27/332-07.webp", temperature: "iced", tag: "new" },
+      { id: 17, price: 330, image: "product-cutout-27/332-08.webp", temperature: "iced" },
+      { id: 18, price: 420, image: "product-cutout-27/332-09.webp", temperature: "hot", tag: "bogo" },
+      { id: 19, price: 380, image: "product-cutout-27/333-01.webp", temperature: "hot" },
+      { id: 20, price: 430, image: "product-cutout-27/333-02.webp", temperature: "iced", tag: "limited" },
+      { id: 21, price: 390, image: "product-cutout-27/333-03.webp", temperature: "iced" },
+      { id: 22, price: 350, image: "product-cutout-27/333-04.webp", temperature: "hot", tag: "best" },
+      { id: 23, price: 360, image: "product-cutout-27/333-05.webp", temperature: "iced" },
+      { id: 24, price: 420, image: "product-cutout-27/333-06.webp", temperature: "iced", tag: "top" },
+      { id: 25, price: 390, image: "product-cutout-27/333-07.webp", temperature: "iced" },
+      { id: 26, price: 410, image: "product-cutout-27/333-08.webp", temperature: "iced" },
+      { id: 27, price: 400, image: "product-cutout-27/333-09.webp", temperature: "iced", tag: "limited" }
+    ];
+
+    const SUPPORTED_LANGUAGES = ["ja", "zh", "en", "ko", "fr", "vi", "th"];
+
+    function resolveLanguage() {
+      const requested = new URLSearchParams(window.location.search).get("lang");
+      if (SUPPORTED_LANGUAGES.includes(requested)) return requested;
+      try {
+        const saved = localStorage.getItem("fujiLanguage");
+        if (SUPPORTED_LANGUAGES.includes(saved)) return saved;
+      } catch (error) {
+        console.warn("语言偏好读取失败。", error);
+      }
+      return "ja";
+    }
+
+    let currentLanguage = resolveLanguage();
+
+    function t(key, vars) {
+      const dictionary = I18N[currentLanguage] || I18N.ja;
+      const value = key.split(".").reduce((node, part) => (node ? node[part] : undefined), dictionary);
+      const template = typeof value === "string" ? value : key;
+      return vars
+        ? template.replace(/\{(\w+)\}/g, (match, name) => (vars[name] !== undefined ? vars[name] : match))
+        : template;
+    }
+
+    const productName = product => t(`products.${product.id}.name`);
+    const variantLabel = variant => ["temperature", "size", "sweetness", "milk", "strength"]
+      .filter(group => variant[group])
+      .map(group => {
+        const value = variant[group];
+        return t(value.includes(".") ? value : `${group}.${value}`);
+      })
+      .join(" / ");
+
+    const previewParams = new URLSearchParams(window.location.search);
+    // 售罄：真实设备由库存接口调用 window.fujiSetSoldOut([...]) 覆盖。
+    // Demo 默认标出两款；?soldout=off 全部有货，?soldout=2,6,13 指定商品。
+    const DEMO_SOLD_OUT_IDS = [2, 6];
+
+    function parseSoldOutIds(raw) {
+      if (raw === null) return DEMO_SOLD_OUT_IDS;
+      const value = raw.trim().toLowerCase();
+      if (!value || ["off", "none", "0", "false"].includes(value)) return [];
+      return [...new Set(value.split(/[\s,]+/).map(Number)
+        .filter(id => Number.isInteger(id) && products.some(product => product.id === id)))];
+    }
+
+    // 销售模式：URL 参数优先（?mode=direct / ?mode=cart），其次同一标签页保持上次选择，新会话默认购物车模式
+    function resolveSalesMode() {
+      const requested = previewParams.get("mode");
+      if (requested) return requested === "direct";
+      try { return sessionStorage.getItem("fujiSalesMode") === "direct"; } catch (error) { return false; }
+    }
+
+    // 购物车开关：?cart=off 关闭，?cart=on 开启；同一标签页记住上次选择，新会话默认开启
+    function resolveCartEnabled() {
+      const requested = previewParams.get("cart");
+      if (requested === "off" || requested === "on") return requested === "on";
+      try { return sessionStorage.getItem("fujiCartEnabled") !== "off"; } catch (error) { return true; }
+    }
+
+    const state = {
+      adEnabled: previewParams.get("ad") !== "off",
+      // 购物车关掉后不显示右下角购物车，定制页也不出现「加入订单」
+      cartEnabled: resolveCartEnabled(),
+      // 临时开关（Demo）：划线原价默认开启，可用状态栏开关或 ?strike=off 关闭
+      strikeEnabled: previewParams.get("strike") !== "off",
+      cartOpen: previewParams.get("cart") === "open",
+      directMode: resolveSalesMode(),
+      page: 0,
+      cart: new Map([[1, 1], [3, 1], [4, 1]]),
+      cartVariants: new Map(),
+      soldOut: new Set(parseSoldOutIds(previewParams.get("soldout")))
+    };
+    // 演示购物车里若恰好含售罄商品，先剔除，避免带到结算
+    [...state.cart.keys()].forEach(id => {
+      if (state.soldOut.has(id)) { state.cart.delete(id); state.cartVariants.delete(id); }
+    });
+
+    const icons = {
+      plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+      ban: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><circle cx="24" cy="24" r="18"/><path d="M11 37 37 11"/></svg>',
+      trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6"/></svg>',
+      flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 22c4 0 7-2.8 7-6.6 0-3.5-2.3-5.8-4.2-7.8-.5 2-1.7 3-3 3.9.5-3.5-1.1-6.5-3.4-9.8-.4 3.4-2 5.2-3.6 7.1C3.3 11 5 14.1 5 15.4 5 19.2 8 22 12 22z"/></svg>',
+      snow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M3.5 7l17 10M3.5 17l17-10M9 4.5 12 7l3-2.5M9 19.5 12 17l3 2.5"/></svg>',
+      percent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M19 5 5 19"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg>',
+      crown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 7.2 12 12 5.5 16.8 12 21 8.5l-1.7 9.5H4.7L3 8.5Z"/></svg>',
+      star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.3 6.2 6.2 2.3-6.2 2.3L12 20l-2.3-6.2L3.5 11.5l6.2-2.3L12 3Z"/></svg>',
+      trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v4.6a4 4 0 0 1-8 0V4Z"/><path d="M8 5.6H5.5v1a3 3 0 0 0 3 3M16 5.6h2.5v1a3 3 0 0 1-3 3M12 12.6V17M9 20h6"/></svg>'
+    };
+
+    const tagIcon = { best: "flame", bogo: "percent", limited: "crown", new: "star", top: "trophy" };
+
+    const workspace = document.getElementById("workspace");
+    const productStage = document.getElementById("productStage");
+    const productTrack = document.getElementById("productTrack");
+    const pageNumbers = document.getElementById("pageNumbers");
+    const pageSummary = document.getElementById("pageSummary");
+    const slidePrev = document.getElementById("slidePrev");
+    const slideNext = document.getElementById("slideNext");
+    const pagePrevButton = document.getElementById("pagePrevButton");
+    const pageNextButton = document.getElementById("pageNextButton");
+    const adToggle = document.getElementById("adToggle");
+    const adState = document.getElementById("adState");
+    const strikeToggle = document.getElementById("strikeToggle");
+    const strikeState = document.getElementById("strikeState");
+    const visibleCount = document.getElementById("visibleCount");
+    const cartPanel = document.getElementById("cartPanel");
+    const openCartButton = document.getElementById("openCart");
+    const cartItems = document.getElementById("cartItems");
+    const cartTotal = document.getElementById("cartTotal");
+    const cartToggle = document.getElementById("cartToggle");
+    const cartState = document.getElementById("cartState");
+    const toast = document.getElementById("toast");
+    let toastTimer;
+
+    const yen = value => `¥${value.toLocaleString("ja-JP")}`;
+    // 划线原价 = 现价 + STRIKE_DELTA，仅用于展示，不参与购物车结算
+    const STRIKE_DELTA = 20;
+    // 价格拆成「货币符号 + 数字」，符号小一号，数字更突出；右侧挂一个小一号的划线原价
+    const priceMarkup = value =>
+      `<span class="price-currency">¥</span><span class="price-amount">${value.toLocaleString("ja-JP")}</span>` +
+      (state.strikeEnabled ? `<s class="price-was">${yen(value + STRIKE_DELTA)}</s>` : "");
+    const getProduct = id => products.find(product => product.id === Number(id));
+
+    function showToast(message) {
+      window.clearTimeout(toastTimer);
+      toast.textContent = message;
+      toast.classList.add("show");
+      toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2200);
+    }
+
+    // 广告开启时一屏 6 个（3×2），关闭广告后全屏一屏 8 个（4×2），超出则整排左右滑动翻页
+    function pageSize() {
+      return state.adEnabled ? 6 : 8;
+    }
+
+    function pageCount() {
+      return Math.max(1, Math.ceil(products.length / pageSize()));
+    }
+
+    function productCardMarkup(product, index) {
+      const name = productName(product);
+      const soldOut = state.soldOut.has(product.id);
+      const disabled = soldOut ? " disabled" : "";
+      // 购物车关掉后卡片上的「＋」不再加购，改为直接打开定制页（定制页只剩「立即购买」）
+      const quickCustomize = !state.directMode && !state.cartEnabled;
+      const actionAttr = quickCustomize ? `data-customize="${product.id}"` : `data-add="${product.id}"`;
+      const actionAria = state.directMode ? dt("buyNowAria", { name })
+        : quickCustomize ? t("customizeAria", { name })
+        : t("addAria", { name });
+      return `
+        <article class="product-card${soldOut ? " is-sold-out" : ""}" data-product-id="${product.id}"${soldOut ? ' aria-disabled="true"' : ''} style="animation-delay:${index * 25}ms">
+          <button class="product-media" type="button" data-customize="${product.id}" aria-label="${t("customizeAria", { name })}"${disabled}>
+            <img src="${product.image}" alt="${name}" width="700" height="700">
+            ${product.tag ? `<span class="product-tag is-${product.tag}">${icons[tagIcon[product.tag]]}${t(`tags.${product.tag}`)}</span>` : ""}
+          </button>
+          <div class="product-info">
+            <div class="product-copy">
+              <h2 class="product-name" title="${name}">${name}</h2>
+              <p class="product-price">${priceMarkup(product.price)}</p>
+            </div>
+            <button class="${state.directMode && !soldOut ? "buy-now-button" : "add-button"}" type="button" ${actionAttr} aria-label="${actionAria}"${disabled}>${soldOut ? icons.ban : state.directMode ? `<span>${dt("buyNow")}</span>${DIRECT_BUY_ICON}` : icons.plus}</button>
+          </div>
+          ${soldOut ? `<span class="sold-out-veil" aria-hidden="true"></span><span class="sold-out-mark" aria-hidden="true">${icons.ban}</span>` : ""}
+        </article>
+      `;
+    }
+
+    function updatePager() {
+      const pages = pageCount();
+      const current = Math.min(state.page, pages - 1);
+      const perPage = pageSize();
+      const start = current * perPage;
+      const shown = products.slice(start, start + perPage).length;
+
+      productTrack.style.transform = `translateX(-${current * 100}%)`;
+      productStage.classList.toggle("single-page", pages <= 1);
+      productStage.classList.toggle("has-pages", pages > 1);
+      slidePrev.disabled = current <= 0;
+      slideNext.disabled = current >= pages - 1;
+      pagePrevButton.disabled = current <= 0;
+      pageNextButton.disabled = current >= pages - 1;
+      pageSummary.textContent = t("pageOf", { current: current + 1, total: pages });
+      visibleCount.textContent = t("items", { n: shown });
+
+      pageNumbers.querySelectorAll("[data-page]").forEach(button => {
+        const active = Number(button.dataset.page) === current;
+        button.classList.toggle("active", active);
+        if (active) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
+      });
+    }
+
+    function goToPage(next) {
+      const target = Math.max(0, Math.min(pageCount() - 1, next));
+      if (target === state.page) return;
+      state.page = target;
+      updatePager();
+    }
+
+    function renderProducts() {
+      workspace.classList.toggle("ad-off", !state.adEnabled);
+      const perPage = pageSize();
+      const pages = pageCount();
+      state.page = Math.max(0, Math.min(state.page, pages - 1));
+
+      adToggle.setAttribute("aria-checked", String(state.adEnabled));
+      adState.textContent = state.adEnabled ? "ON" : "OFF";
+      strikeToggle.setAttribute("aria-checked", String(state.strikeEnabled));
+      strikeState.textContent = state.strikeEnabled ? "ON" : "OFF";
+      soldOutToggle.setAttribute("aria-checked", String(state.soldOut.size > 0));
+      soldOutState.textContent = state.soldOut.size > 0 ? "ON" : "OFF";
+
+      productTrack.innerHTML = Array.from({ length: pages }, (_, pageIndex) => {
+        const slice = products.slice(pageIndex * perPage, pageIndex * perPage + perPage);
+        // 列数按每页容量决定（而非本页实际件数），保证末页卡片与前面页同尺寸
+        const cols = perPage >= 7 ? 4 : 3;
+        // 至少保留两行高度，避免末页只有 1 件时卡片被拉成整屏
+        const rows = Math.max(2, Math.ceil(slice.length / cols));
+        return `
+        <div class="product-page" style="--cols:${cols};--rows:${rows}">
+          ${slice.map((product, index) => productCardMarkup(product, index)).join("")}
+        </div>`;
+      }).join("");
+
+      pageNumbers.innerHTML = Array.from({ length: pages }, (_, index) => `
+        <button class="page-number${index === state.page ? " active" : ""}" type="button" data-page="${index}" aria-label="${t("pageNumber", { n: index + 1 })}">${index + 1}</button>
+      `).join("");
+
+      updatePager();
+    }
+
+    // 加购反馈：购物车按钮与数字脉冲闪烁，让用户注意到购物车
+    let cartBumpTimer;
+    function bumpCartBadge() {
+      const badges = document.querySelectorAll(".cart-count[data-cart-count]");
+      const button = document.getElementById("openCart");
+      badges.forEach(badge => badge.classList.remove("is-bumping"));
+      if (button) button.classList.remove("is-bumping");
+      // 强制回流，连续快速加购时动画也能从头重播
+      void document.body.offsetWidth;
+      badges.forEach(badge => badge.classList.add("is-bumping"));
+      if (button) button.classList.add("is-bumping");
+      window.clearTimeout(cartBumpTimer);
+      cartBumpTimer = window.setTimeout(() => {
+        badges.forEach(badge => badge.classList.remove("is-bumping"));
+        if (button) button.classList.remove("is-bumping");
+      }, 820);
+    }
+
+    function renderCart(highlightId) {
+      const entries = [...state.cart.entries()]
+        .map(([id, quantity]) => ({ product: getProduct(id), quantity }))
+        .filter(entry => entry.product && entry.quantity > 0);
+      const itemCount = entries.reduce((sum, entry) => sum + entry.quantity, 0);
+      const total = entries.reduce((sum, entry) => sum + entry.product.price * entry.quantity, 0);
+
+      document.querySelectorAll("[data-cart-count]").forEach(element => {
+        element.textContent = itemCount;
+      });
+      document.getElementById("cartTotalLabel").textContent = t("cartTotal", { n: itemCount });
+      cartTotal.textContent = yen(total);
+      cartItems.classList.toggle("scrollable", entries.length > 3);
+
+      if (!entries.length) {
+        cartItems.innerHTML = `<div class="empty-cart">${t("emptyCart")}</div>`;
+        return;
+      }
+
+      cartItems.innerHTML = entries.map(({ product, quantity }) => {
+        const name = productName(product);
+        const variant = state.cartVariants.get(product.id) || { temperature: product.temperature, size: "regular" };
+        const highlight = highlightId === product.id ? " is-new" : "";
+        // 数量为 1 时不显示「× 1」徽标，把宽度让给放大后的商品名
+        const qtyBadge = quantity > 1 ? `<span class="cart-item-qty">× ${quantity}</span>` : "";
+        return `
+        <article class="cart-item${highlight}">
+          <img class="cart-thumb" src="${product.image}" alt="${name}" width="210" height="210">
+          <div class="cart-item-main">
+            <h3 class="cart-item-name"><span class="cart-item-title" title="${name}">${name}</span></h3>
+            <p class="cart-item-variant">${variantLabel(variant)}${qtyBadge}</p>
+          </div>
+          <div class="cart-item-tail">
+            <span class="cart-item-price">${yen(product.price * quantity)}</span>
+            <button class="remove-item" type="button" data-remove="${product.id}" aria-label="${t("removeAria", { name })}">${icons.trash}</button>
+          </div>
+        </article>
+      `;
+      }).join("");
+    }
+
+    function setCartOpen(open) {
+      // 购物车关掉后永远不展示侧栏，也不出现右下角按钮
+      if (!state.cartEnabled) open = false;
+      state.cartOpen = open;
+      cartPanel.classList.toggle("closed", !open);
+      openCartButton.classList.toggle("hidden", open || !state.cartEnabled);
+      cartPanel.setAttribute("aria-hidden", String(!open));
+    }
+
+    function cartItemCount() {
+      return [...state.cart.values()].reduce((sum, quantity) => sum + (Number(quantity) || 0), 0);
+    }
+
+    const ORDER_LIMIT_NOTICE_MS = 3000;
+    const orderLimitLayer = document.getElementById("orderLimitLayer");
+    const orderLimitText = document.getElementById("orderLimitText");
+    let orderLimitTimer;
+    let orderLimitCloseTimer;
+
+    function hideOrderLimit() {
+      window.clearTimeout(orderLimitTimer);
+      window.clearTimeout(orderLimitCloseTimer);
+      orderLimitLayer.classList.remove("show");
+      orderLimitCloseTimer = window.setTimeout(() => {
+        orderLimitLayer.hidden = true;
+      }, 220);
+    }
+
+    function showOrderLimit() {
+      window.clearTimeout(orderLimitTimer);
+      window.clearTimeout(orderLimitCloseTimer);
+      orderLimitText.textContent = t("limitReached", { max: MAX_ORDER_ITEMS });
+      orderLimitLayer.hidden = false;
+      requestAnimationFrame(() => orderLimitLayer.classList.add("show"));
+      orderLimitTimer = window.setTimeout(hideOrderLimit, ORDER_LIMIT_NOTICE_MS);
+    }
+
+    function addToCart(id) {
+      if (state.soldOut.has(Number(id))) return;
+      // 购物车关掉时没有可加的地方，直接进定制页走「立即购买」
+      if (!state.cartEnabled) { openCustomization(Number(id)); return; }
+      if (cartItemCount() >= MAX_ORDER_ITEMS) {
+        showOrderLimit();
+        return;
+      }
+      state.cart.set(id, (state.cart.get(id) || 0) + 1);
+      renderCart();
+      // 加购后让购物车数字闪一下，提示「已进购物车」
+      bumpCartBadge();
+      showToast(t("added", { name: productName(getProduct(id)) }));
+    }
+
+    const customizationLayer = document.getElementById("customizationLayer");
+    const customDraft = {
+      productId: null,
+      temperature: "hot",
+      size: "medium",
+      sweetness: "standard",
+      milk: "milk",
+      strength: "",
+      quantity: 1
+    };
+    let preserveCustomDraft = false;
+
+    function resetCustomization(productId) {
+      const product = getProduct(productId);
+      const groups = product && product.options ? product.options.groups : null;
+      const has = group => groups ? Object.prototype.hasOwnProperty.call(groups, group) : group !== "strength";
+      Object.assign(customDraft, {
+        productId,
+        temperature: has("temperature") ? (product ? product.temperature : "hot") : "",
+        size: has("size") ? "medium" : "",
+        sweetness: has("sweetness") ? "standard" : "",
+        milk: has("milk") ? "milk" : "",
+        strength: has("strength") ? "standard" : "",
+        quantity: 1
+      });
+    }
+
+    // 只把当前商品实际提供的选项写进订单，避免空值出现在小票里
+    function currentVariant() {
+      const variant = {};
+      ["temperature", "size", "sweetness", "milk", "strength"].forEach(group => {
+        const value = customDraft[group];
+        if (value) variant[group] = `${group}.${value}`;
+      });
+      return variant;
+    }
+
+    function renderCustomization() {
+      const product = getProduct(customDraft.productId);
+      if (!product) return;
+      // 非购物车模式一次只能出一杯：任何入口都把数量归 1
+      if (!state.cartEnabled) customDraft.quantity = 1;
+      const name = productName(product);
+      const image = document.getElementById("customProductImage");
+      image.src = product.image;
+      image.alt = name;
+      document.getElementById("customProductName").textContent = name;
+      document.getElementById("customProductPrice").innerHTML = priceMarkup(product.price);
+      document.getElementById("customQuantity").textContent = customDraft.quantity;
+      document.getElementById("customTotal").textContent = yen(product.price * customDraft.quantity);
+      const allowedGroups = product.options ? product.options.groups : null;
+      const rows = document.querySelectorAll("[data-group-row]");
+      rows.forEach(row => {
+        const groupName = row.dataset.groupRow;
+        row.hidden = allowedGroups
+          ? !Object.prototype.hasOwnProperty.call(allowedGroups, groupName)
+          : groupName === "strength";
+      });
+      const visibleRows = [...rows].filter(row => !row.hidden);
+      document.querySelector(".custom-options").classList.toggle("is-single-option", visibleRows.length === 1);
+      document.querySelectorAll("[data-option-group]").forEach(group => {
+        const groupName = group.dataset.optionGroup;
+        const allowedValues = allowedGroups ? allowedGroups[groupName] : null;
+        group.querySelectorAll("[data-value]").forEach(button => {
+          button.hidden = !!allowedGroups && (!allowedValues || !allowedValues.includes(button.dataset.value));
+          const active = customDraft[groupName] === button.dataset.value;
+          button.classList.toggle("active", active);
+          button.setAttribute("aria-pressed", String(active));
+        });
+      });
+    }
+
+    function openCustomization(productId) {
+      if (state.soldOut.has(Number(productId))) return;
+      if (customDraft.productId !== productId || !preserveCustomDraft) resetCustomization(productId);
+      preserveCustomDraft = false;
+      renderCustomization();
+      customizationLayer.classList.add("open");
+      customizationLayer.setAttribute("aria-hidden", "false");
+    }
+
+    function hideCustomization(cancelChanges) {
+      customizationLayer.classList.remove("open");
+      customizationLayer.setAttribute("aria-hidden", "true");
+      preserveCustomDraft = !cancelChanges;
+      if (cancelChanges) customDraft.productId = null;
+    }
+
+    document.getElementById("collapseCustomization").addEventListener("click", () => hideCustomization(false));
+    document.getElementById("closeCustomization").addEventListener("click", () => hideCustomization(true));
+    document.getElementById("customizationBackdrop").addEventListener("click", () => hideCustomization(false));
+
+    document.querySelector(".custom-options").addEventListener("click", event => {
+      const button = event.target.closest("[data-value]");
+      const group = event.target.closest("[data-option-group]");
+      if (!button || !group) return;
+      customDraft[group.dataset.optionGroup] = button.dataset.value;
+      renderCustomization();
+    });
+
+    document.querySelector(".custom-quantity").addEventListener("click", event => {
+      const button = event.target.closest("[data-custom-quantity]");
+      if (!button) return;
+      if (!state.cartEnabled) return; // 非购物车模式数量锁定 1，加减按钮也不响应
+      const change = button.dataset.customQuantity === "increase" ? 1 : -1;
+      const nextQuantity = Math.max(1, Math.min(MAX_ORDER_ITEMS, customDraft.quantity + change));
+      if (change > 0 && nextQuantity === MAX_ORDER_ITEMS && customDraft.quantity === MAX_ORDER_ITEMS) {
+        showOrderLimit();
+        return;
+      }
+      customDraft.quantity = nextQuantity;
+      renderCustomization();
+    });
+
+    let cartRevealTimer;
+    document.getElementById("addCustomizedOrder").addEventListener("click", () => {
+      const product = getProduct(customDraft.productId);
+      if (!product) return;
+      if (customDraft.quantity > MAX_ORDER_ITEMS - cartItemCount()) {
+        showOrderLimit();
+        return;
+      }
+      state.cart.set(product.id, (state.cart.get(product.id) || 0) + customDraft.quantity);
+      state.cartVariants.set(product.id, currentVariant());
+      const quantity = customDraft.quantity;
+      renderCart();
+      hideCustomization(true);
+      showToast(t("addedCustom", { name: productName(product), qty: quantity }));
+      // 配置层收起后，在右侧展开购物车，并高亮刚加入的饮品
+      window.clearTimeout(cartRevealTimer);
+      cartRevealTimer = window.setTimeout(() => {
+        setCartOpen(true);
+        renderCart(product.id);
+        // 购物车展开后数字闪烁，确认「已加入」
+        bumpCartBadge();
+        if (cartItems.classList.contains("scrollable")) cartItems.scrollTop = cartItems.scrollHeight;
+      }, 200);
+    });
+
+    document.getElementById("buyCustomizedNow").addEventListener("click", () => {
+      const product = getProduct(customDraft.productId);
+      if (!product) return;
+      // 购物车模式最多 3 件；非购物车模式强制 1 杯，不信任草稿里的旧值
+      const quantity = state.cartEnabled ? Math.max(1, Math.min(MAX_ORDER_ITEMS, customDraft.quantity)) : 1;
+      const variant = currentVariant();
+      // 立即购买绕过购物车：仅把当前定制的单品写入订单，数量上限 3 件
+      const order = {
+        items: [{
+          productId: product.id,
+          name: productName(product),
+          price: product.price,
+          quantity,
+          image: product.image,
+          variant: variantLabel(variant),
+          variantData: variant
+        }],
+        language: currentLanguage
+      };
+      try {
+        localStorage.setItem("fujiOrder", JSON.stringify(order));
+      } catch (error) {
+        console.warn("订单暂存不可用，立即购买仍继续跳转。", error);
+      }
+      window.location.href = "payment.html";
+    });
+
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && customizationLayer.classList.contains("open")) hideCustomization(true);
+    });
+
+    adToggle.addEventListener("click", () => {
+      state.adEnabled = !state.adEnabled;
+      state.page = 0;
+      renderProducts();
+      const count = Math.min(products.length, pageSize());
+      showToast(state.adEnabled ? t("adOn", { n: count }) : t("adOff", { n: count }));
+    });
+
+    // 临时开关（Demo）：切换划线原价，卡片与定制弹层同时生效
+    strikeToggle.addEventListener("click", () => {
+      state.strikeEnabled = !state.strikeEnabled;
+      renderProducts();
+      renderCustomization();
+      showToast(t(state.strikeEnabled ? "strikeOn" : "strikeOff"));
+    });
+
+    slideNext.addEventListener("click", () => goToPage(state.page + 1));
+    slidePrev.addEventListener("click", () => goToPage(state.page - 1));
+    pageNextButton.addEventListener("click", () => goToPage(state.page + 1));
+    pagePrevButton.addEventListener("click", () => goToPage(state.page - 1));
+    pageNumbers.addEventListener("click", event => {
+      const button = event.target.closest("[data-page]");
+      if (button) goToPage(Number(button.dataset.page));
+    });
+
+    // ===== 调试浮窗：点左侧 LOGO 唤出（默认不显示，上线前整块移除）=====
+    (function initDebugDock() {
+      const trigger = document.getElementById("debugTrigger");
+      const dock = document.getElementById("debugDock");
+      const panel = document.getElementById("debugPanel");
+      if (!trigger || !dock || !panel) return;
+
+      function place() {
+        const rect = trigger.getBoundingClientRect();
+        const left = Math.max(16, Math.min(rect.left, window.innerWidth - panel.offsetWidth - 16));
+        const top = Math.max(16, Math.min(rect.bottom + 12, window.innerHeight - 220));
+        panel.style.left = `${left}px`;
+        panel.style.top = `${top}px`;
+        panel.style.maxHeight = `${Math.max(240, window.innerHeight - top - 20)}px`;
+      }
+      function open() {
+        dock.classList.add("is-open");
+        trigger.setAttribute("aria-expanded", "true");
+        place();
+      }
+      function close() {
+        dock.classList.remove("is-open");
+        trigger.setAttribute("aria-expanded", "false");
+      }
+
+      trigger.addEventListener("click", event => {
+        event.stopPropagation();
+        if (dock.classList.contains("is-open")) close(); else open();
+      });
+      trigger.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); }
+      });
+      dock.addEventListener("click", event => {
+        if (event.target.closest("[data-debug-close]")) close();
+      });
+      document.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+      window.addEventListener("resize", () => { if (dock.classList.contains("is-open")) place(); });
+
+      // 屏幕尺寸：直接写入本机配置再重载，不用离开当前页
+      const device = window.FUJI_DEVICE || { mode: "auto", layout: "" };
+      const REF = { s10: [1024, 768], m21: [1920, 1080], l27: [2560, 1440] };
+      dock.querySelectorAll("[data-size-preset]").forEach(button => {
+        const preset = button.dataset.sizePreset;
+        const active = preset === "auto"
+          ? device.mode === "auto"
+          : device.mode === "preset" && device.layout === preset;
+        button.setAttribute("aria-pressed", String(active));
+        button.addEventListener("click", () => {
+          const payload = preset === "auto"
+            ? { mode: "auto", preset: null, layout: null, w: 0, h: 0 }
+            : { mode: "preset", preset, layout: preset, w: REF[preset][0], h: REF[preset][1] };
+          try { localStorage.setItem("fujiDevice", JSON.stringify(payload)); } catch (error) { console.warn(error); }
+          window.location.reload();
+        });
+      });
+
+      dock.querySelectorAll("[data-debug-nav]").forEach(button => {
+        button.addEventListener("click", () => { window.location.href = button.dataset.debugNav; });
+      });
+    })();
+
+    const adSlides = Array.from(document.querySelectorAll(".ad-slide"));
+    const adDots = Array.from(document.querySelectorAll(".ad-dots span"));
+    let adSlideIndex = 0;
+    let adSlideTimer = null;
+
+    function showAdSlide(nextIndex) {
+      adSlideIndex = (nextIndex + adSlides.length) % adSlides.length;
+      adSlides.forEach((slide, index) => slide.classList.toggle("active", index === adSlideIndex));
+      adDots.forEach((dot, index) => dot.classList.toggle("active", index === adSlideIndex));
+    }
+
+    function startAdRotation() {
+      if (adSlideTimer !== null || adSlides.length < 2) return;
+      adSlideTimer = window.setInterval(() => showAdSlide(adSlideIndex + 1), 6000);
+    }
+
+    function stopAdRotation() {
+      if (adSlideTimer === null) return;
+      window.clearInterval(adSlideTimer);
+      adSlideTimer = null;
+    }
+
+    startAdRotation();
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopAdRotation();
+      else startAdRotation();
+    });
+
+    // 库存接口：传入商品 id 数组 / 逗号分隔字符串；[] 或 "off" 表示全部有货
+    function setSoldOutIds(ids) {
+      const list = Array.isArray(ids) ? ids : String(ids === undefined || ids === null ? "" : ids).split(/[\s,]+/);
+      const next = new Set([...list].map(Number)
+        .filter(id => Number.isInteger(id) && products.some(product => product.id === id)));
+      state.soldOut = next;
+      [...state.cart.keys()].forEach(id => {
+        if (next.has(id)) { state.cart.delete(id); state.cartVariants.delete(id); }
+      });
+      if (customizationLayer.classList.contains("open") && next.has(customDraft.productId)) hideCustomization(true);
+      if (directLayer.classList.contains("open") && next.has(directProduct && directProduct.id)) closeDirectPay();
+      renderProducts();
+      renderCart();
+      return [...next];
+    }
+    window.fujiSetSoldOut = setSoldOutIds;
+
+    soldOutToggle.addEventListener("click", () => {
+      setSoldOutIds(state.soldOut.size ? [] : DEMO_SOLD_OUT_IDS);
+    });
+
+    // 购物车开关：开＝现在的多杯购物车；关＝隐藏右下角购物车与侧栏，定制页只留「立即购买」
+    function applyCartMode(options = {}) {
+      const enabled = state.cartEnabled;
+      document.documentElement.dataset.cart = enabled ? "on" : "off";
+      cartToggle.setAttribute("aria-checked", String(enabled));
+      cartState.textContent = enabled ? "ON" : "OFF";
+      if (options.persist) {
+        try { sessionStorage.setItem("fujiCartEnabled", enabled ? "on" : "off"); } catch (error) { console.warn(error); }
+      }
+      // 关掉时把已展开的购物车收起；重新打开时按当前状态恢复右下角按钮
+      if (!enabled) {
+        setCartOpen(false);
+        // 切到非购物车模式时，已打开的配置面板立刻回到 1 杯
+        if (customDraft.productId) {
+          customDraft.quantity = 1;
+          if (customizationLayer.classList.contains("open")) renderCustomization();
+        }
+      }
+      if (options.rerender === false) setCartOpen(state.cartOpen);
+      else { renderProducts(); setCartOpen(state.cartOpen); }
+    }
+
+    cartToggle.addEventListener("click", () => {
+      state.cartEnabled = !state.cartEnabled;
+      applyCartMode({ persist: true });
+      // 把开关同步进地址栏（不重载），刷新或回到本页时保持同一状态
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("cart", state.cartEnabled ? "on" : "off");
+        window.history.replaceState(null, "", url);
+      } catch (error) { console.warn(error); }
+      showToast(t(state.cartEnabled ? "cartOn" : "cartOff"));
+    });
+
+    productTrack.addEventListener("click", event => {
+      const card = event.target.closest(".product-card");
+      if (card && card.classList.contains("is-sold-out")) { event.preventDefault(); return; }
+      if (state.directMode) {
+        const trigger = event.target.closest("[data-add], [data-customize]");
+        const id = Number(trigger ? (trigger.dataset.add || trigger.dataset.customize) : (card && card.dataset.productId));
+        if (id && !state.soldOut.has(id)) openDirectPay(id);
+        return;
+      }
+      const addButton = event.target.closest("[data-add]");
+      if (addButton) {
+        addToCart(Number(addButton.dataset.add));
+        return;
+      }
+      const customizeButton = event.target.closest("[data-customize]");
+      if (customizeButton) openCustomization(Number(customizeButton.dataset.customize));
+    });
+
+    cartItems.addEventListener("click", event => {
+      const remove = event.target.closest("[data-remove]");
+      if (!remove) return;
+      const id = Number(remove.dataset.remove);
+      state.cart.delete(id);
+      state.cartVariants.delete(id);
+      renderCart();
+    });
+
+    document.getElementById("closeCart").addEventListener("click", () => setCartOpen(false));
+    openCartButton.addEventListener("click", () => setCartOpen(true));
+    document.getElementById("checkoutButton").addEventListener("click", () => {
+      if (!state.cart.size) {
+        showToast(t("selectProduct"));
+        return;
+      }
+      const order = {
+        items: [...state.cart.entries()].map(([id, quantity]) => {
+          const product = getProduct(id);
+          const variant = state.cartVariants.get(id) || { temperature: product.temperature, size: "regular" };
+          return { productId: product.id, name: productName(product), price: product.price, quantity, image: product.image, variant: variantLabel(variant), variantData: variant };
+        }),
+        language: currentLanguage
+      };
+      try {
+        localStorage.setItem("fujiOrder", JSON.stringify(order));
+      } catch (error) {
+        console.warn("订单暂存不可用，将使用默认演示订单。", error);
+      }
+      window.location.href = "payment.html";
+    });
+
+    document.querySelectorAll("[data-toast]").forEach(button => {
+      button.addEventListener("click", () => showToast(button.dataset.toast));
+    });
+
+    document.querySelectorAll("[data-category]").forEach(button => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("[data-category]").forEach(item => {
+          item.classList.toggle("active", item === button);
+          item.removeAttribute("aria-current");
+        });
+        button.setAttribute("aria-current", "page");
+        showToast(t("categoryToast", { name: t(button.dataset.labelKey) }));
+      });
+    });
+
+    const languagePicker = document.getElementById("languagePicker");
+    const languageButton = document.getElementById("languageButton");
+    const languageMenu = document.getElementById("languageMenu");
+
+    function setLanguageMenuOpen(open) {
+      languagePicker.classList.toggle("open", open);
+      languageButton.setAttribute("aria-expanded", String(open));
+    }
+
+    function applyLanguage(language, options = {}) {
+      currentLanguage = I18N[language] ? language : "ja";
+      document.documentElement.lang = I18N[currentLanguage].htmlLang || currentLanguage;
+
+      document.querySelectorAll("[data-i18n]").forEach(element => {
+        element.textContent = t(element.dataset.i18n);
+      });
+      document.querySelectorAll("[data-i18n-aria]").forEach(element => {
+        element.setAttribute("aria-label", t(element.dataset.i18nAria));
+      });
+      document.querySelectorAll("[data-i18n-title]").forEach(element => {
+        element.setAttribute("title", t(element.dataset.i18nTitle));
+      });
+      document.querySelectorAll("[data-i18n-toast]").forEach(element => {
+        element.dataset.toast = t(element.dataset.i18nToast);
+      });
+
+      document.getElementById("languageLabel").textContent = t("langName");
+      languageMenu.setAttribute("aria-label", t("languageMenu"));
+      languageButton.setAttribute("aria-label", t("languageMenu"));
+      languageMenu.querySelectorAll("[data-set-language]").forEach(option => {
+        const active = option.dataset.setLanguage === currentLanguage;
+        option.classList.toggle("active", active);
+        option.setAttribute("aria-selected", String(active));
+      });
+
+      renderProducts();
+      renderCart();
+      if (customizationLayer.classList.contains("open")) renderCustomization();
+      applyDirectI18n();
+      if (directLayer.classList.contains("open")) renderDirectSheet();
+
+      if (options.persist !== false) {
+        try {
+          localStorage.setItem("fujiLanguage", currentLanguage);
+        } catch (error) {
+          console.warn("语言偏好无法保存。", error);
+        }
+      }
+    }
+
+    languageButton.addEventListener("click", event => {
+      event.stopPropagation();
+      setLanguageMenuOpen(!languagePicker.classList.contains("open"));
+    });
+
+    languageMenu.addEventListener("click", event => {
+      const option = event.target.closest("[data-set-language]");
+      if (!option) return;
+      event.stopPropagation();
+      setLanguageMenuOpen(false);
+      applyLanguage(option.dataset.setLanguage);
+    });
+
+    document.addEventListener("click", event => {
+      if (!languagePicker.contains(event.target)) setLanguageMenuOpen(false);
+    });
+
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") setLanguageMenuOpen(false);
+    });
+
+    // 广告栏宽度 = 可用高度 × 海报比例（848×1855），并封顶 1000 设计像素。
+    // CSS 里用 aspect-ratio 实现；这里再按实际像素写一次，规避个别浏览器在 flex 中解析不了
+    // aspect-ratio 导致广告栏宽度塌成 0 的风险。
+    function fitAdSidebar() {
+      const sidebar = document.getElementById("adSidebar");
+      if (!sidebar) return;
+      const workspace = sidebar.parentElement;
+      const height = workspace ? workspace.clientHeight : 0;
+      if (!height) return;
+      const styles = getComputedStyle(document.documentElement);
+      const posterW = parseFloat(styles.getPropertyValue("--ad-poster-w")) || 848;
+      const posterH = parseFloat(styles.getPropertyValue("--ad-poster-h")) || 1855;
+      const maxRem = parseFloat(styles.getPropertyValue("--ad-max-w")) || 62.5;
+      const rootFont = parseFloat(styles.fontSize) || 16;
+      const width = Math.min(Math.round(height * posterW / posterH), Math.round(maxRem * rootFont));
+      sidebar.style.width = `${width}px`;
+      sidebar.style.flexBasis = `${width}px`;
+    }
+
+    fitAdSidebar();
+    window.addEventListener("resize", fitAdSidebar);
+    window.addEventListener("orientationchange", fitAdSidebar);
+
+
+    // ===== 一件无配置（Direct Pay）：一次一件、无选配、点商品直接扫码支付 =====
+    // 默认关闭；?mode=direct 或调试浮窗开关进入。购物车与二次选配在这一模式完全不参与。
+    const DIRECT_QR_SECONDS = 90;
+    const DIRECT_BUY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5"/></svg>';
+    const DIRECT_I18N = {
+      zh: {
+        supportedLabel: "支持", wechatPay: "微信支付", alipayPay: "支付宝", payMethodsAria: "支持微信支付、支付宝",
+        modeOn: "已开启「一件无配置」模式", modeOff: "已关闭「一件无配置」模式",
+        buyNow: "立即购买", buyNowAria: "{name}，立即购买",
+        sheetTitle: "请扫码支付",
+totalLabel: "应付金额", qrHint: "请使用手机扫描二维码",
+        timer: "二维码有效 {n} 秒", expired: "二维码已过期", expiredHint: "请重新获取二维码",
+        refresh: "重新获取二维码", paid: "支付成功", paidHint: "正在为您制作，请稍候",
+        closeAria: "关闭支付抽屉", collapseAria: "收起支付抽屉", qrAria: "订单支付二维码"
+      },
+      ja: {
+        supportedLabel: "対応", wechatPay: "WeChat Pay", alipayPay: "Alipay", payMethodsAria: "対応決済：WeChat Pay、Alipay",
+        modeOn: "「1点・カスタマイズなし」モードに切り替えました", modeOff: "通常モードに戻しました",
+        buyNow: "すぐに購入", buyNowAria: "{name}をすぐに購入",
+        sheetTitle: "QRコードでお支払い",
+totalLabel: "お支払い金額", qrHint: "スマートフォンでQRコードを読み取ってください",
+        timer: "QRコード有効期限 {n} 秒", expired: "QRコードの有効期限が切れました", expiredHint: "QRコードを再取得してください",
+        refresh: "QRコードを再取得", paid: "決済完了", paidHint: "お飲み物をご用意しています",
+        closeAria: "決済パネルを閉じる", collapseAria: "決済パネルを収める", qrAria: "お支払い用QRコード"
+      },
+      en: {
+        supportedLabel: "Supports", wechatPay: "WeChat Pay", alipayPay: "Alipay", payMethodsAria: "Supported payments: WeChat Pay, Alipay",
+        modeOn: "One-item mode on", modeOff: "One-item mode off",
+        buyNow: "Buy now", buyNowAria: "Buy {name} now",
+        sheetTitle: "Scan to pay",
+totalLabel: "Amount due", qrHint: "Scan the QR code with your phone",
+        timer: "QR code valid for {n}s", expired: "QR code expired", expiredHint: "Please get a new QR code",
+        refresh: "Get new QR code", paid: "Payment successful", paidHint: "Preparing your order",
+        closeAria: "Close payment panel", collapseAria: "Collapse payment panel", qrAria: "Payment QR code"
+      },
+      ko: {
+        supportedLabel: "지원", wechatPay: "위챗페이", alipayPay: "알리페이", payMethodsAria: "지원 결제: 위챗페이, 알리페이",
+        modeOn: "1개·옵션 없음 모드 켜짐", modeOff: "1개·옵션 없음 모드 꺼짐",
+        buyNow: "바로 구매", buyNowAria: "{name} 바로 구매",
+        sheetTitle: "QR로 결제",
+totalLabel: "결제 금액", qrHint: "휴대폰으로 QR 코드를 스캔하세요",
+        timer: "QR 코드 유효 {n}초", expired: "QR 코드가 만료되었습니다", expiredHint: "QR 코드를 다시 받아 주세요",
+        refresh: "QR 코드 다시 받기", paid: "결제 완료", paidHint: "제조를 시작합니다",
+        closeAria: "결제 패널 닫기", collapseAria: "결제 패널 접기", qrAria: "결제용 QR 코드"
+      },
+      fr: {
+        supportedLabel: "Accepte", wechatPay: "WeChat Pay", alipayPay: "Alipay", payMethodsAria: "Paiements acceptés : WeChat Pay, Alipay",
+        modeOn: "Mode un article activé", modeOff: "Mode un article désactivé",
+        buyNow: "Acheter", buyNowAria: "Acheter {name}",
+        sheetTitle: "Payer par QR code",
+totalLabel: "Montant", qrHint: "Scannez le QR code avec votre téléphone",
+        timer: "QR code valable {n} s", expired: "QR code expiré", expiredHint: "Veuillez obtenir un nouveau QR code",
+        refresh: "Nouveau QR code", paid: "Paiement réussi", paidHint: "Préparation en cours",
+        closeAria: "Fermer le panneau de paiement", collapseAria: "Réduire le panneau de paiement", qrAria: "QR code de paiement"
+      },
+      vi: {
+        supportedLabel: "Hỗ trợ", wechatPay: "WeChat Pay", alipayPay: "Alipay", payMethodsAria: "Thanh toán hỗ trợ: WeChat Pay, Alipay",
+        modeOn: "Đã bật chế độ 1 sản phẩm", modeOff: "Đã tắt chế độ 1 sản phẩm",
+        buyNow: "Mua ngay", buyNowAria: "Mua ngay {name}",
+        sheetTitle: "Quét mã thanh toán",
+totalLabel: "Số tiền", qrHint: "Dùng điện thoại quét mã QR",
+        timer: "Mã QR còn {n} giây", expired: "Mã QR đã hết hạn", expiredHint: "Vui lòng lấy mã mới",
+        refresh: "Lấy mã QR mới", paid: "Thanh toán thành công", paidHint: "Đang pha chế",
+        closeAria: "Đóng bảng thanh toán", collapseAria: "Thu gọn bảng thanh toán", qrAria: "Mã QR thanh toán"
+      },
+      th: {
+        supportedLabel: "รองรับ", wechatPay: "WeChat Pay", alipayPay: "Alipay", payMethodsAria: "รองรับ WeChat Pay และ Alipay",
+        modeOn: "เปิดโหมด 1 รายการแล้ว", modeOff: "ปิดโหมด 1 รายการแล้ว",
+        buyNow: "ซื้อเลย", buyNowAria: "ซื้อ {name} เลย",
+        sheetTitle: "สแกนเพื่อชำระเงิน",
+totalLabel: "ยอดชำระ", qrHint: "ใช้โทรศัพท์สแกน QR code",
+        timer: "QR ใช้ได้อีก {n} วินาที", expired: "QR หมดอายุ", expiredHint: "กรุณารับ QR ใหม่",
+        refresh: "รับ QR ใหม่", paid: "ชำระเงินสำเร็จ", paidHint: "กำลังเตรียมเครื่องดื่ม",
+        closeAria: "ปิดแผงชำระเงิน", collapseAria: "ย่อแผงชำระเงิน", qrAria: "QR code สำหรับชำระเงิน"
+      }
+    };
+
+    function dt(key, vars) {
+      const dict = DIRECT_I18N[currentLanguage] || DIRECT_I18N.zh;
+      const text = typeof dict[key] === "string" ? dict[key] : (DIRECT_I18N.zh[key] || key);
+      return vars ? text.replace(/\{(\w+)\}/g, (match, name) => vars[name] !== undefined ? vars[name] : match) : text;
+    }
+    function directYen(value) { return `¥${Number(value || 0).toLocaleString("ja-JP")}`; }
+
+    const directLayer = document.getElementById("directLayer");
+    const directOverlay = document.getElementById("directOverlay");
+    let directProduct = null;
+    let directOrderId = "";
+    let directOrderSeq = 0;
+    function newDirectOrderId() { directOrderSeq += 1; return `FUJI-${Date.now()}-${directOrderSeq}`; }
+    let directDeadline = 0;
+    let directTimer = null;
+    let directRedirectTimer = null;
+    let directQRState = "ready";
+
+    function applyDirectI18n() {
+      document.querySelectorAll("[data-direct-i18n]").forEach(element => {
+        element.textContent = dt(element.dataset.directI18n);
+      });
+      document.querySelectorAll("[data-direct-i18n-aria]").forEach(element => {
+        element.setAttribute("aria-label", dt(element.dataset.directI18nAria));
+      });
+    }
+
+    function stopDirectTimer() {
+      if (directTimer !== null) window.clearInterval(directTimer);
+      directTimer = null;
+    }
+
+    function paintDirectQR() {
+      const host = document.getElementById("directQrCode");
+      if (!host) return;
+      host.replaceChildren();
+      if (typeof window.QRCode !== "function") { host.textContent = "QR"; return; }
+      new window.QRCode(host, {
+        text: `https://pay.example.com/fuji/checkout?order=${encodeURIComponent(directOrderId)}&amount=${directProduct ? directProduct.price : 0}`,
+        width: 256,
+        height: 256,
+        colorDark: "#102d43",
+        colorLight: "#ffffff",
+        correctLevel: window.QRCode.CorrectLevel.M
+      });
+    }
+
+    function renderDirectTimer() {
+      const node = document.getElementById("directTimer");
+      if (!node) return;
+      const remaining = Math.max(0, Math.ceil((directDeadline - Date.now()) / 1000));
+      node.innerHTML = dt("timer", { n: `<strong>${remaining}</strong>` });
+    }
+
+    function renderExpiredOverlay() {
+      directOverlay.innerHTML = `
+        <div class="direct-result-icon failed" aria-hidden="true">
+          <svg viewBox="0 0 96 96" fill="none"><circle cx="48" cy="48" r="41" stroke="currentColor" stroke-width="5"/><path d="M34 34l28 28M62 34 34 62" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg>
+        </div>
+        <h2>${dt("expired")}</h2>
+        <p>${dt("expiredHint")}</p>
+        <button class="direct-refresh" id="directRefresh" type="button">${dt("refresh")}</button>
+      `;
+      directOverlay.classList.add("show");
+      const retry = directOverlay.querySelector("#directRefresh");
+      if (retry) retry.addEventListener("click", refreshDirectQR);
+    }
+
+    function renderPaidOverlay() {
+      directOverlay.innerHTML = `
+        <div class="direct-result-icon success" aria-hidden="true">
+          <svg viewBox="0 0 96 96" fill="none"><circle cx="48" cy="48" r="41" stroke="currentColor" stroke-width="5"/><path d="m29 49 13 13 26-29" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h2>${dt("paid")}</h2>
+        <p>${dt("paidHint")}</p>
+        <div class="direct-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      `;
+      directOverlay.classList.add("show");
+    }
+
+    function setDirectQRState(next) {
+      directQRState = next;
+      stopDirectTimer();
+      if (next === "ready") {
+        directOverlay.classList.remove("show");
+        directOverlay.innerHTML = "";
+        directDeadline = Date.now() + DIRECT_QR_SECONDS * 1000;
+        renderDirectTimer();
+        directTimer = window.setInterval(tickDirectQR, 250);
+      } else if (next === "expired") {
+        renderExpiredOverlay();
+      } else if (next === "paid") {
+        renderPaidOverlay();
+      }
+    }
+
+    function tickDirectQR() {
+      if (directQRState !== "ready") return;
+      const remaining = Math.max(0, Math.ceil((directDeadline - Date.now()) / 1000));
+      renderDirectTimer();
+      if (remaining === 0) setDirectQRState("expired");
+    }
+
+    function renderDirectSheet() {
+      if (!directProduct) return;
+      document.getElementById("directProductName").textContent = productName(directProduct);
+      const directImage = document.getElementById("directProductImage");
+      const directFigure = document.getElementById("directProductFigure");
+      if (directImage && directFigure) {
+        const imageSrc = directProduct.image || "";
+        directFigure.classList.toggle("is-empty", !imageSrc);
+        directImage.onload = () => directFigure.classList.remove("is-empty");
+        directImage.onerror = () => directFigure.classList.add("is-empty");
+        directImage.alt = productName(directProduct);
+        directImage.src = imageSrc;
+      }
+      document.getElementById("directProductPrice").textContent = directYen(directProduct.price);
+      document.getElementById("directAmount").textContent = `${dt("totalLabel")} ${directYen(directProduct.price)}`;
+      applyDirectI18n();
+      paintDirectQR();
+      renderDirectTimer();
+      if (directQRState === "expired") renderExpiredOverlay();
+      else if (directQRState === "paid") renderPaidOverlay();
+      else { directOverlay.classList.remove("show"); directOverlay.innerHTML = ""; }
+    }
+
+    function refreshDirectQR() {
+      directOrderId = newDirectOrderId();
+      paintDirectQR();
+      setDirectQRState("ready");
+    }
+
+    function openDirectPay(productId) {
+      const product = getProduct(productId);
+      if (!product || state.soldOut.has(product.id)) return false;
+      if (typeof customizationLayer !== "undefined" && customizationLayer.classList.contains("open") && typeof hideCustomization === "function") hideCustomization(true);
+      directProduct = product;
+      directOrderId = newDirectOrderId();
+      directQRState = "ready";
+      renderDirectSheet();
+      setDirectQRState("ready");
+      directLayer.classList.add("open");
+      directLayer.setAttribute("aria-hidden", "false");
+      return true;
+    }
+
+    function closeDirectPay() {
+      directLayer.classList.remove("open");
+      directLayer.setAttribute("aria-hidden", "true");
+      stopDirectTimer();
+      if (directRedirectTimer !== null) { window.clearTimeout(directRedirectTimer); directRedirectTimer = null; }
+    }
+
+    function markDirectPaid() {
+      if (!directProduct || directQRState === "paid") return false;
+      setDirectQRState("paid");
+      const order = {
+        items: [{
+          productId: directProduct.id,
+          name: productName(directProduct),
+          price: directProduct.price,
+          quantity: 1,
+          image: directProduct.image,
+          variant: "",
+          variantData: { temperature: directProduct.temperature || "hot", size: "regular" }
+        }],
+        language: currentLanguage,
+        orderId: directOrderId,
+        single: true
+      };
+      try {
+        localStorage.setItem("fujiOrder", JSON.stringify(order));
+        sessionStorage.setItem("fujiOrderId", directOrderId);
+        sessionStorage.setItem("fujiPaymentStatus", "paid");
+        sessionStorage.removeItem("fujiPreparationState");
+      } catch (error) { console.warn("订单暂存失败。", error); }
+      if (directRedirectTimer !== null) window.clearTimeout(directRedirectTimer);
+      directRedirectTimer = window.setTimeout(() => {
+        window.location.href = `preparation.html?auto=1&lang=${encodeURIComponent(currentLanguage)}`;
+      }, 1400);
+      return true;
+    }
+
+    document.getElementById("directClose").addEventListener("click", closeDirectPay);
+    document.getElementById("directCollapse").addEventListener("click", closeDirectPay);
+    document.getElementById("directBackdrop").addEventListener("click", closeDirectPay);
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && directLayer.classList.contains("open")) closeDirectPay();
+    });
+
+    const directModeToggle = document.getElementById("directModeToggle");
+    const directModeState = document.getElementById("directModeState");
+    directModeToggle.setAttribute("aria-checked", String(state.directMode));
+    directModeState.textContent = state.directMode ? "ON" : "OFF";
+    directModeToggle.addEventListener("click", () => {
+      const next = new URLSearchParams(window.location.search);
+      const enabled = !state.directMode;
+      next.set("mode", enabled ? "direct" : "cart");
+      if (enabled) { next.delete("customize"); next.delete("product"); }
+      try { sessionStorage.setItem("fujiSalesMode", enabled ? "direct" : "cart"); } catch (error) { console.warn(error); }
+      const query = next.toString();
+      window.location.href = window.location.pathname + (query ? `?${query}` : "");
+    });
+    document.getElementById("directPaidButton").addEventListener("click", () => {
+      if (!directLayer.classList.contains("open")) {
+        const first = products.find(product => !state.soldOut.has(product.id));
+        if (!first || !openDirectPay(first.id)) return;
+      }
+      markDirectPaid();
+    });
+    document.getElementById("directExpireButton").addEventListener("click", () => {
+      if (!directLayer.classList.contains("open")) {
+        const first = products.find(product => !state.soldOut.has(product.id));
+        if (!first || !openDirectPay(first.id)) return;
+      }
+      setDirectQRState("expired");
+    });
+
+    // 与 fujiSetSoldOut 同风格：接入方可查询状态、直接触发支付成功 / 过期 / 刷新
+    window.fujiDirectPay = {
+      open: openDirectPay,
+      close: closeDirectPay,
+      paid: markDirectPaid,
+      expire: () => { if (directLayer.classList.contains("open")) setDirectQRState("expired"); },
+      refresh: refreshDirectQR,
+      state: () => ({
+        mode: state.directMode,
+        open: directLayer.classList.contains("open"),
+        productId: directProduct ? directProduct.id : null,
+        orderId: directOrderId,
+        phase: directQRState,
+        remaining: Math.max(0, Math.ceil((directDeadline - Date.now()) / 1000))
+      })
+    };
+
+    applyCartMode({ rerender: false });
+    applyLanguage(currentLanguage, { persist: false });
+    if (state.directMode && previewParams.get("product")) openDirectPay(Number(previewParams.get("product")) || 1);
+    setCartOpen(state.cartOpen);
+    if (!state.directMode && previewParams.get("customize") === "1") {
+      openCustomization(Number(previewParams.get("product")) || 1);
+    }
+  </script>
+</body>
+</html>

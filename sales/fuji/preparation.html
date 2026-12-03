@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- 首帧语言：样式生效前把 <html lang> 定到实际语言，避免中文界面先按日文字形渲染一帧 -->
+  <script>
+    (function () {
+      var map = { ja: "ja", zh: "zh-CN", en: "en", ko: "ko" };
+      var lang = null;
+      try {
+        var requested = new URLSearchParams(window.location.search).get("lang");
+        lang = map[requested] || map[localStorage.getItem("fujiLanguage")] || null;
+      } catch (error) {
+        console.warn("首帧语言读取失败。", error);
+      }
+      if (lang) document.documentElement.lang = lang;
+    })();
+  </script>
+
+  <!-- 设备配置引导：读取 setup.html 保存的档位，决定排版标记与根字号基准 -->
+  <script>
+    (function () {
+      var KEY = "fujiDevice";
+      var root = document.documentElement;
+      var device = null;
+      try {
+        var raw = localStorage.getItem(KEY);
+        if (raw) device = JSON.parse(raw);
+      } catch (error) {
+        console.warn("设备配置读取失败。", error);
+      }
+
+      // 与 setup.html 中的推断逻辑保持一致
+      function layoutForWidth(width) {
+        if (width >= 2200) return "l27";
+        if (width >= 1280) return "m21";
+        return "s10";
+      }
+
+      var mode = device && device.mode ? device.mode : "auto";
+      var layout = null;
+      var base = null;
+
+      if (mode === "preset" && device.layout) {
+        layout = device.layout;
+      } else if (mode === "custom" && device.w > 0 && device.h > 0) {
+        layout = layoutForWidth(device.w);
+        base = Math.min(device.w / 120, device.h / 67.5);
+      } else {
+        mode = "auto";
+        layout = layoutForWidth(window.innerWidth);
+      }
+
+      root.dataset.deviceMode = mode;
+      root.dataset.deviceLayout = layout;
+      window.FUJI_DEVICE = { mode: mode, layout: layout };
+
+      // 自定义分辨率：把根字号钳到该基准对应的设计字号，且不超过真实视口允许的尺寸
+      if (base && base > 0) {
+        var style = document.createElement("style");
+        style.textContent =
+          'html[data-device-mode="custom"]{font-size:max(12px,min(' +
+          base.toFixed(3) + 'px,100vw / 120,100vh / 67.5));}';
+        document.head.appendChild(style);
+      }
+    })();
+  </script>
+  <title>饮品制作 - Fuji Electric</title>
+  <style>
+    :root {
+      --blue: #0877c9;
+      --blue-dark: #075b9e;
+      --blue-soft: #e9f5fc;
+      --ink: #102d43;
+      --muted: #708593;
+      --line: #dfeaf0;
+      --green: #168565;
+      --surface: rgba(255,255,255,.92);
+      --amber: #b8791a;
+      --amber-soft: #fffaf0;
+      --amber-line: #e7c086;
+    }
+    /* ===== 视口等比缩放基准（与 index.html 一致）=====
+       设计稿 1920×1080，1rem = 16 设计像素。 */
+    html { font-size: min(100vw / 120, 100vh / 67.5); }
+    html { font-size: min(100vw / 120, 100dvh / 67.5); }
+    @media (orientation: landscape) {
+      /* 横屏时给字号一个下限，小屏（10 吋平板）上不会缩到看不清 */
+      html { font-size: max(12px, min(100vw / 120, 100vh / 67.5)); }
+      html { font-size: max(12px, min(100vw / 120, 100dvh / 67.5)); }
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-width: 53.75rem; }
+    body {
+      color: var(--ink);
+      background: #f4f8fb;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, var(--font-cjk), sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* 统一字体：拉丁固定 SF Pro / Segoe UI；CJK 随文档语言切换，避免同一流程内跳字 */
+    :root { --font-cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC"; }
+    html[lang="ja"] { --font-cjk: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Meiryo", "PingFang SC"; }
+    html[lang="ko"] { --font-cjk: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Nanum Gothic", "PingFang SC"; }
+
+    button { font: inherit; }
+    button:focus-visible { outline: 0.1875rem solid rgba(8,119,201,.3); outline-offset: 0.1875rem; }
+    [hidden] { display: none !important; }
+
+    .preparation-page {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      min-height: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 13% 43%, rgba(168,220,245,.2), transparent 28%),
+        radial-gradient(circle at 87% 37%, rgba(191,226,245,.22), transparent 28%),
+        linear-gradient(180deg, #fbfdff 0%, #f3f9fc 67%, #e7f4fb 100%);
+    }
+    .preparation-page::before, .preparation-page::after {
+      position: absolute;
+      z-index: 0;
+      border: 0.0625rem solid rgba(91,172,216,.12);
+      border-radius: 50%;
+      content: "";
+      pointer-events: none;
+    }
+    .preparation-page::before { top: 15.625rem; left: -11.25rem; width: 30rem; height: 30rem; }
+    .preparation-page::after { right: -7.5rem; bottom: 5rem; width: 23.75rem; height: 23.75rem; }
+
+    .demo-bar {
+      position: relative;
+      z-index: 20;
+      display: flex;
+      flex: 0 0 4.375rem;
+      align-items: center;
+      justify-content: center;
+      gap: 1.625rem;
+      padding: 0 2rem;
+      color: #fff;
+      background: var(--blue-dark);
+      box-shadow: 0 0.25rem 1.125rem rgba(7,91,158,.12);
+    }
+    .demo-title { display: flex; align-items: center; gap: 0.625rem; font-size: 0.8125rem; font-weight: 700; letter-spacing: .04em; }
+    .demo-badge { padding: 0.25rem 0.5rem; border: 0.0625rem solid rgba(255,255,255,.4); border-radius: 0.3125rem; font-size: 0.625rem; letter-spacing: .12em; }
+    .demo-buttons { display: flex; gap: 0.375rem; padding: 0.25rem; border: 0.0625rem solid rgba(255,255,255,.2); border-radius: 62.4375rem; background: rgba(0,0,0,.09); }
+    .demo-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      min-width: 9.875rem;
+      height: 2.375rem;
+      padding: 0 1.25rem;
+      border: 0;
+      border-radius: 62.4375rem;
+      color: #dceefa;
+      background: transparent;
+      font-size: 0.875rem;
+      font-weight: 650;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color .2s, background .2s;
+    }
+    .demo-button::before { width: 0.5rem; height: 0.5rem; border: 0.125rem solid currentColor; border-radius: 50%; content: ""; }
+    .demo-button:hover:not(:disabled) { background: rgba(255,255,255,.12); }
+    .demo-button.active { color: var(--blue-dark); background: #fff; }
+    .demo-button.active::before { background: var(--blue); border-color: var(--blue); box-shadow: inset 0 0 0 0.125rem #fff; }
+    .demo-button:disabled { opacity: .38; cursor: not-allowed; }
+
+    .demo-home {
+      position: absolute;
+      top: 50%;
+      right: 2rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      height: 2.25rem;
+      padding: 0 1.125rem 0 0.8125rem;
+      border: 0.0625rem solid rgba(255,255,255,.34);
+      border-radius: 62.4375rem;
+      color: #fff;
+      background: rgba(255,255,255,.12);
+      font-size: 0.8125rem;
+      font-weight: 650;
+      letter-spacing: .02em;
+      white-space: nowrap;
+      cursor: pointer;
+      transform: translateY(-50%);
+      transition: background .18s ease, border-color .18s ease;
+    }
+    .demo-home:hover { background: rgba(255,255,255,.24); border-color: rgba(255,255,255,.62); }
+    .demo-home:active { background: rgba(255,255,255,.3); }
+    .demo-home svg { width: 1rem; height: 1rem; }
+    .brand-header {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex: 0 0 5.75rem;
+      align-items: center;
+      justify-content: space-between;
+      width: min(97.5rem, calc(100% - 6rem));
+      margin: 0 auto;
+      border-bottom: 0.0625rem solid rgba(196,216,227,.72);
+    }
+    .brand { display: flex; align-items: center; gap: 0.625rem; }
+    /* 与商品页同一枚商家标记：斜切 FE 字标 + 品牌名（字号、颜色、字距都对齐商品页） */
+    .brand-mark { color: var(--blue); font-size: 1.9375rem; font-style: italic; font-weight: 900; letter-spacing: -.12em; transform: skew(-8deg); }
+    .brand-name { color: #142c3d; font-size: 1.5rem; font-weight: 750; letter-spacing: .01em; }
+    .brand-sub { margin-left: 0.375rem; color: #77909f; font-size: 0.6875rem; font-weight: 650; letter-spacing: .18em; }
+    /* 订单号：制作过程中一直可见，取餐/客服核对都以它为准 */
+    .order-reference {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.625rem;
+      padding: 0.4375rem 0.9375rem;
+      border: 0.0625rem solid rgba(198,219,231,.9);
+      border-radius: 62.4375rem;
+      color: #56707f;
+      background: rgba(255,255,255,.76);
+      box-shadow: 0 0.25rem 0.875rem rgba(33,92,124,.05);
+      font-size: 0.8125rem;
+      letter-spacing: .04em;
+      white-space: nowrap;
+    }
+    .order-reference-label { color: #7b93a2; font-size: 0.75rem; font-weight: 650; letter-spacing: .12em; }
+    .order-reference-value { color: #14364a; font-size: 0.9375rem; font-weight: 760; letter-spacing: .03em; font-variant-numeric: tabular-nums; }
+
+    .main-content {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      align-items: center;
+      min-height: 0;
+      padding: 1.875rem 3rem 1.75rem;
+    }
+    .title-block { flex: 0 0 auto; text-align: center; }
+    .eyebrow { margin: 0 0 0.5625rem; color: var(--blue); font-size: 0.75rem; font-weight: 750; letter-spacing: .2em; text-transform: uppercase; }
+    .page-title { margin: 0; font-size: 2.375rem; font-weight: 730; line-height: 1.3; letter-spacing: .015em; }
+    .page-subtitle { margin: 0.625rem 0 0; color: var(--muted); font-size: 1.125rem; line-height: 1.5; }
+
+    .hero {
+      position: relative;
+      display: flex;
+      flex: 1 1 auto;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 0;
+    }
+    /* 舞台与商品图按视口高度收缩：10 吋平板上不会把进度卡顶出屏幕 */
+    .hero-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: min(26.25rem, 100%);
+      height: min(21.875rem, 33vh);
+    }
+    .halo { position: absolute; border-radius: 50%; }
+    .halo.outer { width: min(21rem, 31vh); height: min(21rem, 31vh); border: 0.0625rem solid rgba(62,157,210,.18); animation: breathe 4s ease-in-out infinite; }
+    .halo.middle { width: min(18.25rem, 27vh); height: min(18.25rem, 27vh); background: rgba(219,240,251,.55); box-shadow: 0 1.25rem 4.375rem rgba(47,132,181,.08); }
+    .halo.inner { width: min(15.125rem, 22.5vh); height: min(15.125rem, 22.5vh); border: 0.0625rem dashed rgba(8,119,201,.22); animation: spin 28s linear infinite; }
+    .orbit-dot { position: absolute; top: 1.5rem; left: 50%; width: 0.75rem; height: 0.75rem; margin-left: -0.375rem; border: 0.1875rem solid #f5fbff; border-radius: 50%; background: #55b2e3; box-shadow: 0 0.125rem 0.5625rem rgba(8,119,201,.2); }
+    /* 商品图为方形实拍照片：做成圆角相片卡，避免白底方块直接贴在浅蓝背景上 */
+    .hero-image {
+      position: relative;
+      z-index: 2;
+      display: block;
+      width: min(15.625rem, 23vh);
+      height: min(15.625rem, 23vh);
+      border-radius: 0;
+      object-fit: contain;
+      background: transparent;
+      filter: drop-shadow(0 1.125rem 1.375rem rgba(24,65,89,.22));
+      animation: product-float 4s ease-in-out infinite;
+      transition: transform .45s ease;
+    }
+    .steam { position: absolute; z-index: 3; top: 1.75rem; left: 50%; width: 5.625rem; height: 4.6875rem; color: rgba(8,119,201,.42); transform: translateX(-50%); }
+    .steam path { stroke-dasharray: 80; animation: steam 2.8s ease-in-out infinite; }
+    .steam path:nth-child(2) { animation-delay: .7s; }
+    .steam path:nth-child(3) { animation-delay: 1.4s; }
+    .making-indicator { position: absolute; z-index: 4; right: 2.9375rem; bottom: 3rem; display: flex; align-items: center; justify-content: center; width: 4rem; height: 4rem; border: 0.375rem solid #fff; border-radius: 50%; background: var(--blue); box-shadow: 0 0.5rem 1.5rem rgba(8,119,201,.24); }
+    .making-indicator svg { width: 2.125rem; height: 2.125rem; color: #fff; }
+    .making-indicator .gear { transform-origin: 1.5rem 1.5rem; animation: spin 7s linear infinite; }
+    .ambient { position: absolute; border-radius: 50%; background: rgba(101,183,224,.25); filter: blur(0.0125rem); }
+    .ambient.one { top: 27%; left: calc(50% - 21.25rem); width: 0.875rem; height: 0.875rem; }
+    .ambient.two { right: calc(50% - 20.3125rem); bottom: 29%; width: 0.5625rem; height: 0.5625rem; }
+    .ambient.three { top: 18%; right: calc(50% - 16.875rem); width: 0.375rem; height: 0.375rem; }
+
+    .order-progress-card {
+      flex: 0 0 auto;
+      width: min(78.75rem, 100%);
+      min-height: 0;
+      padding: 1.125rem 1.5rem 1.25rem;
+      border: 0.0625rem solid rgba(210,226,235,.9);
+      border-radius: 1.5rem;
+      background: var(--surface);
+      box-shadow: 0 0.875rem 2.8125rem rgba(36,91,122,.08);
+      backdrop-filter: blur(0.625rem);
+    }
+    .order-progress-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.875rem; }
+    .order-progress-label { display: flex; align-items: center; gap: 0.5rem; color: #557080; font-size: 0.8125rem; font-weight: 700; letter-spacing: .05em; }
+    .order-progress-label::before { width: 0.375rem; height: 0.375rem; border-radius: 50%; background: var(--blue); content: ""; }
+    .order-cup-count { color: #8296a2; font-size: 0.75rem; }
+    .order-track { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 1rem; width: 100%; }
+    .order-track.count-1 { grid-template-columns: minmax(0,1fr); }
+    .order-track.count-2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .cup-card { position: relative; display: grid; grid-template-columns: min(5.125rem, 9vh) minmax(0,1fr) auto; grid-template-rows: auto auto; column-gap: 0.9375rem; align-items: center; min-width: 0; height: min(7.25rem, 12.5vh); padding: 0.75rem 0.9375rem; border: 0.0625rem solid #e1ebf0; border-radius: 1rem; background: #f8fbfd; transition: border .25s, background .25s, box-shadow .25s; }
+    .cup-card.making { border-color: #9fcfe9; background: #f2f9fd; box-shadow: inset 0 0 0 0.0625rem rgba(8,119,201,.05); }
+    .cup-card.done { border-color: #d4e9e1; background: #f6fbf9; }
+    .cup-card.waiting { opacity: .58; }
+    .cup-image { grid-row: 1 / 3; display: block; width: min(5.125rem, 9vh); height: min(5.625rem, 9.8vh); border-radius: 0.6875rem; object-fit: contain; background: #edf3f6; }
+    .cup-info { align-self: end; min-width: 0; }
+    .cup-name { overflow: hidden; margin: 0 0 0.25rem; font-size: 1rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .cup-variant { overflow: hidden; margin: 0; color: var(--muted); font-size: 0.6875rem; text-overflow: ellipsis; white-space: nowrap; }
+    .cup-status { display: inline-flex; align-items: center; align-self: start; justify-content: flex-end; gap: 0.3125rem; color: #8094a0; font-size: 0.75rem; font-weight: 650; white-space: nowrap; }
+    .cup-status svg { width: 0.9375rem; height: 0.9375rem; }
+    .making .cup-status, .making .cup-percent { color: var(--blue); }
+    .done .cup-status { color: var(--green); }
+    .cup-progress { grid-column: 2 / 4; align-self: end; }
+    .progress-line { display: flex; align-items: center; gap: 0.625rem; }
+    .progress-rail { position: relative; flex: 1; height: 0.4375rem; overflow: hidden; border-radius: 62.4375rem; background: #dfe9ee; }
+    .progress-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: linear-gradient(90deg, #2a9bd7, #0877c9); transition: width .35s ease; }
+    .cup-percent { min-width: 2.25rem; color: #718895; font-size: 0.75rem; font-weight: 750; font-variant-numeric: tabular-nums; text-align: right; }
+    .next-cup-note { margin: 0.3125rem 0 0; color: #66818f; font-size: 0.6875rem; }
+    .bottom-glow { position: absolute; z-index: 0; right: 0; bottom: 0; left: 0; height: 5.625rem; background: linear-gradient(180deg, transparent, rgba(116,194,229,.12)); pointer-events: none; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes breathe { 0%,100% { opacity: .55; transform: scale(.97); } 50% { opacity: 1; transform: scale(1.03); } }
+    @keyframes product-float { 0%,100% { transform: translateY(0.25rem); } 50% { transform: translateY(-0.4375rem); } }
+    @keyframes steam { 0% { opacity: 0; stroke-dashoffset: 80; transform: translateY(0.5rem); } 40% { opacity: 1; } 100% { opacity: 0; stroke-dashoffset: 0; transform: translateY(-0.5rem); } }
+
+    /* ===== 待取走：机器暂停，等取货口传感器确认 ===== */
+    .page-title.is-pickup { color: var(--amber); animation: title-blink 1.15s ease-in-out infinite; }
+    .page-subtitle.is-pickup { color: #a97b32; }
+    @keyframes title-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+    .hero-stage.is-pickup .hero-image { transform: scale(.82) translateY(-2.25rem); animation: none; }
+    .hero-stage.is-pickup .steam { display: none; }
+    .hero-stage.is-pickup .halo.inner { animation-play-state: paused; opacity: .45; }
+    /* 暂停时收起「制作中」齿轮，避免与取货提示条抢位；注意力交给提示条 */
+    .hero-stage.is-pickup .making-indicator { opacity: 0; visibility: hidden; transform: scale(.7); }
+    .making-indicator { transition: opacity .3s ease, transform .3s ease, background .3s ease; }
+
+    .pickup-cue {
+      position: absolute;
+      z-index: 6;
+      bottom: -0.5rem;
+      left: 50%;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.875rem 1.75rem;
+      border: 0.125rem solid var(--amber-line);
+      border-radius: 62.4375rem;
+      color: #9a6208;
+      background: #fffdf7;
+      font-size: 1.375rem;
+      font-weight: 780;
+      letter-spacing: .01em;
+      white-space: nowrap;
+      transform: translateX(-50%);
+      animation: cue-pulse 1.35s ease-in-out infinite;
+    }
+    .pickup-cue svg { width: 1.5rem; height: 1.5rem; }
+    @keyframes cue-pulse {
+      0%, 100% { box-shadow: 0 0.75rem 2rem rgba(184,118,15,.16), 0 0 0 0 rgba(196,127,18,.34); }
+      50% { box-shadow: 0 1rem 2.5rem rgba(184,118,15,.26), 0 0 0 1rem rgba(196,127,18,0); }
+    }
+
+    .cup-card.ready { border-color: var(--amber-line); background: #fffcf4; animation: card-glow 1.35s ease-in-out infinite; }
+    .cup-card.ready .cup-status, .cup-card.ready .cup-percent { color: #9a6208; }
+    .cup-card.ready .progress-fill { background: linear-gradient(90deg, #e8b453, #c07d12); }
+    @keyframes card-glow {
+      0%, 100% { box-shadow: inset 0 0 0 0.0625rem rgba(184,118,15,.06); }
+      50% { box-shadow: inset 0 0 0 0.0625rem rgba(184,118,15,.22), 0 0.5rem 1.25rem rgba(184,118,15,.12); }
+    }
+    .status-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #c07d12; animation: title-blink 1.15s ease-in-out infinite; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+
+    /* 10 吋平板（视口高度不足）：收紧留白与标题，进度卡与取走提示仍完整可见 */
+    @media (max-height: 660px) {
+      .main-content { padding: 0.875rem 2rem 0.75rem; }
+      .eyebrow { margin-bottom: 0.375rem; }
+      .page-title { font-size: 1.875rem; }
+      .page-subtitle { margin-top: 0.375rem; font-size: 1rem; }
+      .demo-bar { flex-basis: 3.5rem; }
+      .brand-header { flex-basis: 4.25rem; }
+      .order-progress-card { padding: 0.75rem 1rem 0.875rem; border-radius: 1.125rem; }
+      .order-progress-top { margin-bottom: 0.5rem; }
+      .pickup-cue { bottom: 0.25rem; }
+    }
+    /* ===== 调试浮窗：点左侧 LOGO 唤出，默认不显示（上线前整块移除） ===== */
+    .debug-trigger { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .debug-trigger:focus-visible { outline: 0.125rem solid rgba(7,91,158,.5); outline-offset: 0.25rem; border-radius: 0.5rem; }
+
+    .debug-dock { position: fixed; inset: 0; z-index: 200; display: none; }
+    .debug-dock.is-open { display: block; }
+    .debug-scrim { position: absolute; inset: 0; background: rgba(6,28,45,.24); }
+    .debug-panel {
+      position: absolute;
+      width: min(30rem, calc(100vw - 2rem));
+      max-height: calc(100vh - 6rem);
+      overflow: auto;
+      padding: 0.875rem 1rem 1rem;
+      border: 0.0625rem solid rgba(255,255,255,.18);
+      border-radius: 1.125rem;
+      color: #fff;
+      background: linear-gradient(158deg, #0b4f80 0%, #08395c 100%);
+      box-shadow: 0 1.5rem 3.5rem rgba(4,26,42,.42);
+      animation: debug-dock-in .16s ease-out;
+    }
+    @keyframes debug-dock-in { from { opacity: 0; transform: translateY(-0.375rem); } }
+
+    .debug-head { display: flex; align-items: center; gap: 0.5rem; padding-bottom: 0.6875rem; border-bottom: 0.0625rem solid rgba(255,255,255,.16); }
+    .debug-badge { padding: 0.125rem 0.4375rem; border-radius: 0.25rem; color: #08395c; background: #fff; font-size: 0.625rem; font-weight: 800; letter-spacing: .1em; }
+    .debug-head-title { font-size: 0.8125rem; font-weight: 700; letter-spacing: .02em; }
+    .debug-head-hint { margin-left: auto; color: rgba(255,255,255,.56); font-size: 0.6875rem; }
+    .debug-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.75rem;
+      height: 1.75rem;
+      margin-left: 0.375rem;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      color: #fff;
+      background: rgba(255,255,255,.14);
+      font: inherit;
+      font-size: 0.8125rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .debug-close:hover { background: rgba(255,255,255,.28); }
+
+    .debug-group { padding-top: 0.6875rem; }
+    .debug-group + .debug-group { margin-top: 0.6875rem; border-top: 0.0625rem solid rgba(255,255,255,.12); }
+    .debug-label { margin: 0 0 0.4375rem; color: rgba(255,255,255,.62); font-size: 0.6875rem; font-weight: 700; letter-spacing: .08em; }
+    .debug-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+    .debug-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3125rem;
+      padding: 0.375rem 0.75rem;
+      border: 0.0625rem solid rgba(255,255,255,.26);
+      border-radius: 62.4375rem;
+      color: #fff;
+      background: rgba(255,255,255,.08);
+      font: inherit;
+      font-size: 0.75rem;
+      font-weight: 650;
+      letter-spacing: .01em;
+      white-space: nowrap;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background .15s ease, border-color .15s ease, color .15s ease;
+    }
+    .debug-chip:hover { background: rgba(255,255,255,.2); }
+    .debug-chip[aria-current="page"], .debug-chip[aria-pressed="true"] { border-color: #fff; color: #08395c; background: #fff; }
+    .debug-chip i { font-size: 0.625rem; font-style: normal; opacity: .66; }
+    .debug-note { margin: 0.4375rem 0 0; color: rgba(255,255,255,.48); font-size: 0.625rem; line-height: 1.5; }
+    /* 搬进浮窗的旧控件：原本为深色状态栏设计，这里保持原样即可；带 visible 门控的组在浮窗内始终显示 */
+    .debug-panel .demo-controls, .debug-panel .demo-states { display: flex; }
+
+    /* 浮窗内：制作阶段三个按钮收窄换行，保证在浮窗内一行放得下 */
+    .debug-panel .demo-buttons { flex-wrap: wrap; max-width: 100%; }
+    .debug-panel .demo-button { min-width: 0; height: 2rem; padding: 0 0.8125rem; font-size: 0.75rem; gap: 0.375rem; }
+
+  </style>
+</head>
+<body>
+  <main class="preparation-page" id="preparationPage">
+    <header class="brand-header">
+      <div class="brand debug-trigger" id="debugTrigger" role="button" tabindex="0" aria-expanded="false" aria-haspopup="dialog" aria-label="Fuji Electric"><span class="brand-mark" aria-hidden="true">FE</span><span class="brand-name">Fuji Electric</span><span class="brand-sub">DRINK PREPARATION</span></div>
+      <span class="order-reference" id="orderReference"><span class="order-reference-label" data-i18n="orderRef">订单号</span><b class="order-reference-value" id="orderReferenceValue">FUJI-0000000000000</b></span>
+    </header>
+
+    <section class="main-content">
+      <div class="title-block">
+        <p class="eyebrow" id="eyebrow">FRESHLY MADE FOR YOU</p>
+        <h1 class="page-title" id="pageTitle">饮品正在制作中</h1>
+        <p class="page-subtitle" id="pageSubtitle">正在为您制作第 1 / 2 杯</p>
+      </div>
+
+      <section class="hero" id="makingHero" aria-label="当前制作商品">
+        <span class="ambient one"></span><span class="ambient two"></span><span class="ambient three"></span>
+        <div class="hero-stage" id="heroStage">
+          <span class="halo outer"></span><span class="halo middle"></span>
+          <span class="halo inner"><span class="orbit-dot"></span></span>
+          <svg class="steam" viewBox="0 0 90 75" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M24 65c-14-16 15-22 0-42"/><path d="M45 65c-14-16 15-22 0-42"/><path d="M66 65c-14-16 15-22 0-42"/></svg>
+          <img class="hero-image" id="heroImage" src="product-cutout-27/331-02.webp" alt="当前商品">
+          <span class="making-indicator" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2"><g class="gear"><path d="m24 5 3 5 6-1 1 6 6 2-2 6 4 5-5 4 1 6-6 1-3 5-6-3-6 3-3-5-6-1 1-6-5-4 4-5-2-6 6-2 1-6 6 1 3-5Z"/><circle cx="24" cy="24" r="7"/></g></svg></span>
+          <div class="pickup-cue" id="pickupCue" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v13"/><path d="m6 11 6 6 6-6"/></svg>
+            <span id="pickupCueText">请取走第 1 杯</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="order-progress-card" aria-label="订单制作进度">
+        <div class="order-progress-top"><span class="order-progress-label" data-i18n="orderProgress">订单制作进度</span><span class="order-cup-count" id="orderCupCount"></span></div>
+        <div class="order-track" id="orderTrack"></div>
+      </section>
+    </section>
+    <div class="bottom-glow"></div>
+  </main>
+
+  <!-- 调试浮窗：点左侧 LOGO 唤出；默认隐藏，上线前整块移除 -->
+  <div class="debug-dock" id="debugDock">
+    <div class="debug-scrim" data-debug-close></div>
+    <div class="debug-panel" id="debugPanel" role="dialog" aria-label="调试面板">
+      <div class="debug-head">
+        <span class="debug-badge">DEBUG</span>
+        <span class="debug-head-title">测试入口</span>
+        <span class="debug-head-hint">上线前移除</span>
+        <button class="debug-close" type="button" data-debug-close aria-label="关闭">✕</button>
+      </div>
+
+      <section class="debug-group">
+        <p class="debug-label">制作阶段</p>
+        <div class="debug-row">
+          <div class="demo-buttons" role="group" aria-label="选择制作状态">
+            <button class="demo-button active" type="button" data-demo-action="start" aria-pressed="true" data-i18n="demoStart">开始制作</button>
+            <button class="demo-button" type="button" data-demo-action="taken" id="demoTakenButton" aria-pressed="false" data-i18n="demoTaken">模拟取走</button>
+            <button class="demo-button" type="button" data-demo-action="last" aria-pressed="false" data-i18n="demoLast">跳到末杯</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="debug-group">
+        <p class="debug-label">屏幕尺寸</p>
+        <div class="debug-row">
+          <button class="debug-chip" type="button" data-size-preset="s10">10″ <i>5×2</i></button>
+          <button class="debug-chip" type="button" data-size-preset="m21">21″ <i>5×3</i></button>
+          <button class="debug-chip" type="button" data-size-preset="l27">27″ <i>6×3</i></button>
+          <button class="debug-chip" type="button" data-size-preset="auto">自动</button>
+          <a class="debug-chip" href="setup.html?return=preparation.html">自定义…</a>
+        </div>
+      </section>
+
+      <section class="debug-group">
+        <p class="debug-label">页面</p>
+        <div class="debug-row">
+          <button class="debug-chip" type="button" data-debug-nav="welcome.html">首页</button>
+          <button class="debug-chip" type="button" data-debug-nav="index.html">饮品</button>
+          <button class="debug-chip" type="button" data-debug-nav="packaged.html">包装商品</button>
+          <button class="debug-chip" type="button" data-debug-nav="out-of-service.html">故障</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const MAX_CUPS = 3;
+    // Demo 节奏：每一杯固定 5 秒做完，进度按真实时间推进（不受定时器抖动影响）
+    const CUP_PRODUCTION_MS = 5000;
+    const PRODUCTION_TICK_MS = 100;
+    const CUP = { WAITING: "waiting", MAKING: "making", READY: "ready", DONE: "done" };
+    const params = new URLSearchParams(window.location.search);
+    const I18N = {
+      zh: {
+        htmlLang: "zh-CN", title: "饮品制作", demoTitle: "制作过程页面", orderRef: "订单号",
+        demoStart: "开始制作", demoTaken: "模拟取走", demoLast: "跳到末杯",
+        making: "饮品正在制作中", makingFor: "正在为您制作第 {current} / {total} 杯",
+        readyTitle: "请取走第 {cup} 杯", readyHint: "取走后将立即制作下一杯", readyHintLast: "取走后本次订单结束，返回首页", pickupHint: "请从取货口取走商品",
+        pickup: "请拿走您的饮品",
+        orderProgress: "订单制作进度", cups: "共 {n} 杯", done: "已取走", working: "制作中", readyTag: "待取走",
+        waiting: "等待制作", waitingPrev: "请先取走上一杯", next: "下一杯：{name}",
+        size: { small: "小杯", regular: "中杯", medium: "中杯", large: "大杯" }, temperature: { hot: "热饮", iced: "冷饮" },
+        sweetness: { none: "无糖", light: "微糖", half: "半糖", less: "少糖", standard: "标准糖" }, milk: { milk: "牛奶", lowfat: "低脂奶", oat: "燕麦奶", soy: "豆奶" }
+      },
+      ja: {
+        htmlLang: "ja", title: "ドリンク製造", demoTitle: "製造プロセス DEMO", orderRef: "注文番号",
+        demoStart: "製造開始", demoTaken: "受け取り完了", demoLast: "最後の1杯へ",
+        making: "ドリンクを製造しています", makingFor: "{total}杯中 {current}杯目を製造しています",
+        readyTitle: "「{cup}杯目」をお受け取りください", readyHint: "お取り上げ後、すぐに次の1杯を製造します", readyHintLast: "お取り上げでご注文は終了、ホームに戻ります", pickupHint: "受け取り口から商品をお取りください",
+        pickup: "ドリンクをお受け取りください",
+        orderProgress: "注文の製造状況", cups: "合計 {n} 杯", done: "受取済み", working: "製造中", readyTag: "お受け取り待ち",
+        waiting: "待機中", waitingPrev: "前の1杯をお取りください", next: "次：{name}",
+        size: { small: "S", regular: "M", medium: "M", large: "L" }, temperature: { hot: "ホット", iced: "アイス" },
+        sweetness: { none: "無糖", light: "微糖", half: "半糖", less: "少なめ", standard: "標準" }, milk: { milk: "ミルク", lowfat: "低脂肪乳", oat: "オーツミルク", soy: "豆乳" }
+      },
+      en: {
+        htmlLang: "en", title: "Drink Preparation", demoTitle: "Preparation Demo", orderRef: "Order no.",
+        demoStart: "Start", demoTaken: "Cup taken", demoLast: "Skip to last cup",
+        making: "Your drink is being prepared", makingFor: "Preparing cup {current} of {total}",
+        readyTitle: "Please take cup {cup}", readyHint: "The next cup starts right after you take it", readyHintLast: "Taking it ends your order and returns home", pickupHint: "Please collect your items from the outlet",
+        pickup: "Please collect your drinks",
+        orderProgress: "ORDER PROGRESS", cups: "{n} cups", done: "Taken", working: "Preparing", readyTag: "Ready",
+        waiting: "Waiting", waitingPrev: "Take the previous cup first", next: "Next: {name}",
+        size: { small: "Small", regular: "Medium", medium: "Medium", large: "Large" }, temperature: { hot: "Hot", iced: "Iced" },
+        sweetness: { none: "No sugar", light: "Light", half: "Half", less: "Less", standard: "Standard" }, milk: { milk: "Milk", lowfat: "Low-fat", oat: "Oat milk", soy: "Soy milk" }
+      },
+      ko: {
+        htmlLang: "ko", title: "음료 제조", demoTitle: "제조 과정 DEMO", orderRef: "주문번호",
+        demoStart: "제조 시작", demoTaken: "수령 완료", demoLast: "마지막 잔으로",
+        making: "음료를 제조하고 있습니다", makingFor: "총 {total}잔 중 {current}번째 잔을 제조 중입니다",
+        readyTitle: "{cup}번째 잔을 가져가 주세요", readyHint: "가져가시면 바로 다음 잔을 제조합니다", readyHintLast: "가져가시면 주문이 종료되고 홈으로 이동합니다", pickupHint: "수령구에서 상품을 가져가 주세요",
+        pickup: "음료를 가져가 주세요",
+        orderProgress: "주문 제조 현황", cups: "총 {n}잔", done: "수령 완료", working: "제조 중", readyTag: "수령 대기",
+        waiting: "대기 중", waitingPrev: "이전 잔을 먼저 가져가 주세요", next: "다음: {name}",
+        size: { small: "S", regular: "M", medium: "M", large: "L" }, temperature: { hot: "핫", iced: "아이스" },
+        sweetness: { none: "무설탕", light: "약간", half: "반", less: "적게", standard: "표준" }, milk: { milk: "우유", lowfat: "저지방", oat: "오트밀크", soy: "두유" }
+      }
+    };
+
+    const PRODUCT_NAMES = {
+      1: { zh: "冰美式", ja: "アイスアメリカーノ", en: "Iced Americano", ko: "아이스 아메리카노" },
+      2: { zh: "焦糖玛奇朵", ja: "キャラメルマキアート", en: "Caramel Macchiato", ko: "카라멜 마키아토" },
+      3: { zh: "冰拿铁", ja: "アイスラテ", en: "Iced Latte", ko: "아이스 라테" },
+      4: { zh: "冰摩卡", ja: "アイスモカ", en: "Iced Mocha", ko: "아이스 모카" },
+      5: { zh: "意式浓缩", ja: "エスプレッソ", en: "Espresso", ko: "에스프레소" },
+      6: { zh: "冰澳白", ja: "アイス フラットホワイト", en: "Iced Flat White", ko: "아이스 플랫 화이트" },
+      7: { zh: "摩卡星冰乐", ja: "モカ フラペチーノ", en: "Mocha Frappuccino", ko: "모카 프라페노" },
+      8: { zh: "经典拿铁", ja: "カフェラテ", en: "Café Latte", ko: "카페 라테" },
+      9: { zh: "馥芮白", ja: "フラットホワイト", en: "Flat White", ko: "플랫 화이트" },
+      10: { zh: "冷萃美式", ja: "コールドブリュー アメリカーノ", en: "Cold Brew Americano", ko: "콜드브루 아메리카노" },
+      11: { zh: "雪顶摩卡", ja: "スノーキャップ モカ", en: "Snowcap Mocha", ko: "스노우캡 모카" },
+      12: { zh: "热拿铁", ja: "ホットラテ", en: "Hot Latte", ko: "핫 라테" },
+      13: { zh: "焦糖拿铁", ja: "キャラメルラテ", en: "Caramel Latte", ko: "카라멜 라테" },
+      14: { zh: "双份冰美式", ja: "ダブル アイスアメリカーノ", en: "Double Iced Americano", ko: "더블 아이스 아메리카노" },
+      15: { zh: "海盐焦糖拿铁", ja: "シーソルト キャラメルラテ", en: "Sea Salt Caramel Latte", ko: "씨솔트 캐러멜 라테" },
+      16: { zh: "香草冰拿铁", ja: "バニラ アイスラテ", en: "Vanilla Iced Latte", ko: "바닐라 아이스 라테" },
+      17: { zh: "柠檬冷萃", ja: "レモン コールドブリュー", en: "Lemon Cold Brew", ko: "레몬 콜드브루" },
+      18: { zh: "节日雪顶摩卡", ja: "ホリデー スノーキャップ モカ", en: "Holiday Snowcap Mocha", ko: "홀리데이 스노우캡 모카" },
+      19: { zh: "焦糖布蕾拿铁", ja: "キャラメル ブリュレラテ", en: "Caramel Brûlée Latte", ko: "카라멜 브륄레 라테" },
+      20: { zh: "抹茶椰香冰沙", ja: "抹茶ココナッツ フラッペ", en: "Matcha Coconut Frappe", ko: "말차 코코넛 프라페" },
+      21: { zh: "椰香冰咖啡", ja: "ココナッツ アイスコーヒー", en: "Coconut Iced Coffee", ko: "코코넛 아이스 커피" },
+      22: { zh: "香草拿铁", ja: "バニララテ", en: "Vanilla Latte", ko: "바닐라 라테" },
+      23: { zh: "洛神花冷萃", ja: "ハイビスカス コールドブリュー", en: "Hibiscus Cold Brew", ko: "히비스커스 콜드브루" },
+      24: { zh: "香橙抹茶", ja: "オレンジ抹茶", en: "Orange Matcha", ko: "오렌지 말차" },
+      25: { zh: "双层焦糖玛奇朵", ja: "ダブルレイヤー キャラメルマキアート", en: "Double Layer Caramel Macchiato", ko: "더블 레이어 카라멜 마키아토" },
+      26: { zh: "芒果冰沙", ja: "マンゴーフラッペ", en: "Mango Frappe", ko: "망고 프라페" },
+      27: { zh: "奶盖冰摩卡", ja: "クリームトップ アイスモカ", en: "Cream Top Iced Mocha", ko: "크림 토핑 아이스 모카" }
+    };
+    const defaultOrder = {
+      language: "zh",
+      items: [
+        { productId: 2, name: "焦糖玛奇朵", price: 380, quantity: 1, image: "product-cutout-27/331-02.webp", variantData: { temperature: "iced", size: "regular" } },
+        { productId: 3, name: "冰拿铁", price: 350, quantity: 1, image: "product-cutout-27/331-03.webp", variantData: { temperature: "iced", size: "regular" } }
+      ]
+    };
+
+    let language = "zh";
+    let cups = [];
+    let cupStates = [];
+    let progressValues = [];
+    let isDrinkOrder = true;
+    let productionTimer = null;
+    let autoProduction = false;
+    let lastProductionTick = 0;
+
+    function loadOrder() {
+      try {
+        const saved = JSON.parse(localStorage.getItem("fujiOrder"));
+        if (saved && Array.isArray(saved.items) && saved.items.length) return saved;
+      } catch (error) { console.warn("使用默认演示订单。", error); }
+      return defaultOrder;
+    }
+    const order = loadOrder();
+    // 订单号：优先取订单里存的，其次取支付页写进会话的，都没有就当场生成并记住。
+    // 这样制作中看到的号码与支付时一致，刷新本页也不会换号。
+    function resolveOrderId() {
+      const stored = typeof order.orderId === "string" ? order.orderId.trim() : "";
+      if (stored) return stored;
+      let session = "";
+      try { session = sessionStorage.getItem("fujiOrderId") || ""; } catch (error) { console.warn(error); }
+      if (session) {
+        order.orderId = session;
+        return session;
+      }
+      order.orderId = `FUJI-${Date.now()}`;
+      try {
+        // 会话里记一份：刷新本页仍是同一个号，但不把演示订单写进本地存储
+        sessionStorage.setItem("fujiOrderId", order.orderId);
+        const persisted = JSON.parse(localStorage.getItem("fujiOrder"));
+        if (persisted && Array.isArray(persisted.items) && persisted.items.length) {
+          persisted.orderId = order.orderId;
+          localStorage.setItem("fujiOrder", JSON.stringify(persisted));
+        }
+      } catch (error) { console.warn(error); }
+      return order.orderId;
+    }
+    function resolveLanguage() {
+      const requested = params.get("lang");
+      if (I18N[requested]) return requested;
+      if (I18N[order.language]) return order.language;
+      try { const saved = localStorage.getItem("fujiLanguage"); if (I18N[saved]) return saved; } catch (error) { console.warn(error); }
+      return "zh";
+    }
+    function t(key, vars) {
+      const value = key.split(".").reduce((node, part) => node && node[part], I18N[language]);
+      const text = typeof value === "string" ? value : key;
+      return text.replace(/\{(\w+)\}/g, (_, name) => vars && vars[name] !== undefined ? vars[name] : `{${name}}`);
+    }
+    function productName(item) {
+      const names = PRODUCT_NAMES[Number(item.productId)];
+      if (!item.variantData && item.name) return item.name;
+      return names && names[language] ? names[language] : (item.name || "Drink");
+    }
+    function variantLabel(item) {
+      const data = item.variantData;
+      if (data && typeof data === "object") {
+        return ["size", "temperature"].filter(key => data[key]).map(key => t(`${key}.${data[key]}`)).join(" · ");
+      }
+      return item.variant || "";
+    }
+    function expandCups(items) {
+      const result = [];
+      items.forEach(item => {
+        if (!item || !item.image) return;
+        const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
+        for (let index = 0; index < quantity && result.length < MAX_CUPS; index += 1) result.push(item);
+      });
+      return result.length ? result : expandCups(defaultOrder.items);
+    }
+    function checkIcon() {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
+    }
+    function activeIndex() { return cupStates.indexOf(CUP.MAKING); }
+    function readyIndex() { return cupStates.indexOf(CUP.READY); }
+    function allCupsDone() { return cupStates.length > 0 && cupStates.every(state => state === CUP.DONE); }
+    // 是否正处于「等待取走」：饮品按单杯判定，预包装（无定制参数）整单一次取走
+    function awaitingPickup() {
+      return isDrinkOrder ? readyIndex() >= 0 : allCupsDone();
+    }
+    function renderOrderTrack() {
+      const track = document.getElementById("orderTrack");
+      const pickup = awaitingPickup();
+      track.className = `order-track count-${cups.length}`;
+      track.innerHTML = cups.map((item, index) => {
+        let state = cupStates[index] || CUP.WAITING;
+        // 预包装整单取走：全部做好但还没取走时，卡片以「待取走」呈现
+        if (!isDrinkOrder && pickup && state === CUP.DONE) state = CUP.READY;
+        const percent = state === CUP.MAKING ? Math.round(progressValues[index] || 0)
+                      : state === CUP.WAITING ? 0 : 100;
+        const prevBlocked = index > 0 && cupStates[index - 1] !== CUP.DONE;
+        const label = state === CUP.MAKING ? t("working")
+                    : state === CUP.READY ? t("readyTag")
+                    : state === CUP.DONE ? t("done")
+                    : (prevBlocked && pickup ? t("waitingPrev") : t("waiting"));
+        const icon = state === CUP.DONE ? checkIcon()
+                   : state === CUP.READY ? '<span class="status-dot" aria-hidden="true"></span>'
+                   : "";
+        const nextNote = state === CUP.MAKING && cups[index + 1] ? `<p class="next-cup-note">${t("next", { name: productName(cups[index + 1]) })}</p>` : "";
+        return `
+          <article class="cup-card ${state}" data-cup="${index + 1}">
+            <img class="cup-image" src="${item.image}" alt="${productName(item)}">
+            <div class="cup-info"><h2 class="cup-name">${productName(item)}</h2><p class="cup-variant">${variantLabel(item)}</p>${nextNote}</div>
+            <span class="cup-status">${icon}${label}</span>
+            <div class="cup-progress"><div class="progress-line"><span class="progress-rail"><span class="progress-fill" style="width:${percent}%"></span></span><span class="cup-percent">${percent}%</span></div></div>
+          </article>`;
+      }).join("");
+    }
+    function render() {
+      const ready = readyIndex();
+      const making = activeIndex();
+      const pickup = awaitingPickup();
+      const titleEl = document.getElementById("pageTitle");
+      const subtitleEl = document.getElementById("pageSubtitle");
+
+      if (pickup) {
+        titleEl.textContent = isDrinkOrder ? t("readyTitle", { cup: ready + 1 }) : t("pickup");
+        subtitleEl.textContent = !isDrinkOrder ? t("pickupHint")
+          : ready + 1 < cups.length ? t("readyHint") : t("readyHintLast");
+      } else {
+        titleEl.textContent = t("making");
+        subtitleEl.textContent = t("makingFor", { current: Math.max(0, making) + 1, total: cups.length });
+      }
+      titleEl.classList.toggle("is-pickup", pickup);
+      subtitleEl.classList.toggle("is-pickup", pickup);
+      document.getElementById("eyebrow").textContent = pickup ? "PICK UP NOW" : "FRESHLY MADE FOR YOU";
+
+      // 取货提示：齿轮停转、蒸汽收起、商品上浮让位，下方悬浮闪动提示条
+      const stage = document.getElementById("heroStage");
+      const cue = document.getElementById("pickupCue");
+      stage.classList.toggle("is-pickup", pickup);
+      cue.hidden = !pickup;
+      if (pickup) {
+        document.getElementById("pickupCueText").textContent =
+          isDrinkOrder ? t("readyTitle", { cup: ready + 1 }) : t("pickup");
+      }
+      const focus = pickup && ready >= 0 ? ready : Math.max(0, making);
+      const item = cups[Math.min(focus, cups.length - 1)];
+      const image = document.getElementById("heroImage");
+      image.src = item.image;
+      image.alt = productName(item);
+
+      const takenButton = document.getElementById("demoTakenButton");
+      if (takenButton) takenButton.disabled = !pickup;
+      document.querySelectorAll("[data-demo-action]").forEach(button => {
+        const action = button.dataset.demoAction;
+        const active = (action === "taken" && pickup) || (action === "last" && ready === cups.length - 1 && pickup);
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
+
+      renderOrderTrack();
+      document.title = `${pickup ? t("pickup") : t("title")} - Fuji Electric`;
+    }
+    function goHome() {
+      stopProduction();
+      try {
+        localStorage.removeItem("fujiOrder");
+        sessionStorage.removeItem("fujiPaymentStatus");
+        sessionStorage.removeItem("fujiPreparationState");
+        sessionStorage.removeItem("fujiOrderId");
+      } catch (error) { console.warn(error); }
+      window.location.href = `welcome.html?lang=${language}`;
+    }
+    function stopProduction() {
+      autoProduction = false;
+      lastProductionTick = 0;
+      if (productionTimer !== null) window.clearInterval(productionTimer);
+      productionTimer = null;
+    }
+    function startProductionTimer() {
+      if (productionTimer !== null) window.clearInterval(productionTimer);
+      autoProduction = true;
+      lastProductionTick = Date.now();
+      productionTimer = window.setInterval(tickProduction, PRODUCTION_TICK_MS);
+    }
+    function tickProduction() {
+      if (!autoProduction) return;
+      const index = activeIndex();
+      if (index < 0) { stopProduction(); return; }
+      const now = Date.now();
+      // 单帧最多补 1 秒：切后台/卡顿回来不会一次跳到底
+      const elapsed = lastProductionTick ? Math.min(now - lastProductionTick, 1000) : 0;
+      lastProductionTick = now;
+      progressValues[index] = Math.min(100, (progressValues[index] || 0) + elapsed / CUP_PRODUCTION_MS * 100);
+      if (progressValues[index] >= 100) {
+        if (isDrinkOrder) {
+          // 关键：这一杯做好就停机，等取走信号，绝不自动进入下一杯
+          cupStates[index] = CUP.READY;
+          stopProduction();
+        } else {
+          // 预包装：连续出完，最后整单一次取走
+          cupStates[index] = CUP.DONE;
+          const next = cupStates.indexOf(CUP.WAITING);
+          if (next >= 0) {
+            cupStates[next] = CUP.MAKING;
+            progressValues[next] = 0;
+          } else {
+            stopProduction();
+          }
+        }
+      }
+      render();
+    }
+    // 取货口传感器回调：index 为杯序号（0 基），省略则取当前待取走的那一杯
+    function notifyCupTaken(index) {
+      if (isDrinkOrder) {
+        const target = Number.isInteger(index) ? index : readyIndex();
+        if (target < 0 || target >= cups.length || cupStates[target] !== CUP.READY) return false;
+        cupStates[target] = CUP.DONE;
+        const next = cupStates.indexOf(CUP.WAITING);
+        if (next >= 0) {
+          // 检测到拿走后立即开始下一杯，不做额外等待
+          cupStates[next] = CUP.MAKING;
+          progressValues[next] = 0;
+          startProductionTimer();
+        } else {
+          // 最后一杯就是流程终点：取走后本次会话结束，直接回首页
+          goHome();
+          return true;
+        }
+      } else if (allCupsDone()) {
+        // 预包装整单取走同样直接结束会话
+        goHome();
+        return true;
+      } else {
+        return false;
+      }
+      render();
+      return true;
+    }
+    function startProduction() {
+      stopProduction();
+      cupStates = cups.map((_, index) => index === 0 ? CUP.MAKING : CUP.WAITING);
+      progressValues = cups.map(() => 0);
+      render();
+      startProductionTimer();
+    }
+    function setPreparationState(nextState, options) {
+      const settings = options || {};
+      // complete / last 是同一个语义：出完最后一杯、停在「请取走最后一杯」等传感器，
+      // 不再有「三杯并排」的收尾页
+      if (nextState === "last" || nextState === "complete") {
+        stopProduction();
+        cupStates = cups.map(() => CUP.DONE);
+        // 饮品逐杯出：最后一杯停在「待取走」；预包装整单出齐，一次取走
+        if (isDrinkOrder) cupStates[cupStates.length - 1] = CUP.READY;
+        progressValues = cups.map(() => 100);
+      } else if (["first", "second", "ready"].includes(nextState)) {
+        if (nextState === "second" && cups.length < 2) return false;
+        stopProduction();
+        cupStates = cups.map(() => CUP.WAITING);
+        progressValues = cups.map(() => 0);
+        if (nextState === "first") {
+          cupStates[0] = CUP.MAKING;
+          progressValues[0] = settings.progress !== undefined ? settings.progress : 68;
+        } else if (nextState === "second") {
+          cupStates[0] = CUP.DONE;
+          progressValues[0] = 100;
+          cupStates[1] = CUP.MAKING;
+          progressValues[1] = settings.progress !== undefined ? settings.progress : 72;
+        } else {
+          cupStates[0] = CUP.READY;
+          progressValues[0] = 100;
+        }
+      } else {
+        return false;
+      }
+      render();
+      try { sessionStorage.setItem("fujiPreparationState", nextState); } catch (error) { console.warn(error); }
+      return true;
+    }
+    function setCupProgress(cupNumber, percent) {
+      const index = Number(cupNumber) - 1;
+      if (index < 0 || index >= cups.length || !Number.isFinite(Number(percent))) return false;
+      progressValues[index] = Math.max(0, Math.min(100, Number(percent)));
+      renderOrderTrack();
+      return true;
+    }
+    function configurePreparation(config) {
+      if (!config || typeof config !== "object") return;
+      if (config.state) setPreparationState(config.state, { progress: config.progress, resetCountdown: config.resetCountdown });
+      if (Number.isFinite(Number(config.cup)) && config.progress !== undefined) setCupProgress(config.cup, config.progress);
+    }
+
+    language = resolveLanguage();
+    document.documentElement.lang = I18N[language].htmlLang;
+    document.querySelectorAll("[data-i18n]").forEach(element => { element.textContent = t(element.dataset.i18n); });
+    cups = expandCups(order.items);
+    isDrinkOrder = cups.every(item => !!item.variantData);
+    cupStates = cups.map(() => CUP.WAITING);
+    progressValues = cups.map(() => 0);
+    document.getElementById("orderReferenceValue").textContent = resolveOrderId();
+    document.getElementById("orderCupCount").textContent = t("cups", { n: cups.length });
+    document.querySelectorAll("[data-demo-action]").forEach(button => {
+      button.addEventListener("click", () => {
+        const action = button.dataset.demoAction;
+        if (action === "start") startProduction();
+        else if (action === "taken") notifyCupTaken();
+        else if (action === "last") setPreparationState("last");
+      });
+    });
+    // 切到后台只暂停计时器，不关闭自动制作标记，回到前台继续跑
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (productionTimer !== null) window.clearInterval(productionTimer);
+        productionTimer = null;
+      } else if (autoProduction && productionTimer === null && activeIndex() >= 0) {
+        startProductionTimer();
+      }
+    });
+
+    window.setPreparationState = setPreparationState;
+    window.setCupProgress = setCupProgress;
+    window.startProduction = startProduction;
+    window.configurePreparation = configurePreparation;
+    window.notifyCupTaken = notifyCupTaken;
+
+    const requestedState = params.get("state");
+    if (["first", "second", "ready", "last", "complete"].includes(requestedState)) setPreparationState(requestedState);
+    else startProduction();
+
+  </script>
+  <script>
+    // ===== 调试浮窗：点左侧 LOGO 唤出（默认不显示，上线前整块移除）=====
+    (function initDebugDock() {
+      const trigger = document.getElementById("debugTrigger");
+      const dock = document.getElementById("debugDock");
+      const panel = document.getElementById("debugPanel");
+      if (!trigger || !dock || !panel) return;
+
+      function place() {
+        const rect = trigger.getBoundingClientRect();
+        const left = Math.max(16, Math.min(rect.left, window.innerWidth - panel.offsetWidth - 16));
+        const top = Math.max(16, Math.min(rect.bottom + 12, window.innerHeight - 220));
+        panel.style.left = `${left}px`;
+        panel.style.top = `${top}px`;
+        panel.style.maxHeight = `${Math.max(240, window.innerHeight - top - 20)}px`;
+      }
+      function open() {
+        dock.classList.add("is-open");
+        trigger.setAttribute("aria-expanded", "true");
+        place();
+      }
+      function close() {
+        dock.classList.remove("is-open");
+        trigger.setAttribute("aria-expanded", "false");
+      }
+
+      trigger.addEventListener("click", event => {
+        event.stopPropagation();
+        if (dock.classList.contains("is-open")) close(); else open();
+      });
+      trigger.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); }
+      });
+      dock.addEventListener("click", event => {
+        if (event.target.closest("[data-debug-close]")) close();
+      });
+      document.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+      window.addEventListener("resize", () => { if (dock.classList.contains("is-open")) place(); });
+
+      // 屏幕尺寸：直接写入本机配置再重载，不用离开当前页
+      const device = window.FUJI_DEVICE || { mode: "auto", layout: "" };
+      const REF = { s10: [1024, 768], m21: [1920, 1080], l27: [2560, 1440] };
+      dock.querySelectorAll("[data-size-preset]").forEach(button => {
+        const preset = button.dataset.sizePreset;
+        const active = preset === "auto"
+          ? device.mode === "auto"
+          : device.mode === "preset" && device.layout === preset;
+        button.setAttribute("aria-pressed", String(active));
+        button.addEventListener("click", () => {
+          const payload = preset === "auto"
+            ? { mode: "auto", preset: null, layout: null, w: 0, h: 0 }
+            : { mode: "preset", preset, layout: preset, w: REF[preset][0], h: REF[preset][1] };
+          try { localStorage.setItem("fujiDevice", JSON.stringify(payload)); } catch (error) { console.warn(error); }
+          window.location.reload();
+        });
+      });
+
+      dock.querySelectorAll("[data-debug-nav]").forEach(button => {
+        button.addEventListener("click", () => { window.location.href = button.dataset.debugNav; });
+      });
+    })();
+  </script>
+</body>
+</html>
