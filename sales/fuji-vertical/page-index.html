@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fuji 竖屏 · 页面编号索引（最终版）</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f4f7fa;color:#102d43;font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1240px;margin:0 auto;padding:32px 24px 64px}
+  h1{font-size:24px;margin:0 0 6px;color:#075b9e}
+  .sub{color:#6c7e8c;font-size:14px;margin:0 0 18px}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;border:1px solid #dae5ee;border-radius:14px;padding:14px 18px;margin-bottom:18px}
+  button{border:1px solid #cfdde8;background:#fff;color:#0a3556;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}
+  button:hover{border-color:#0877c9;background:#eef7fd}
+  button.on{border-color:#0877c9;background:#0877c9;color:#fff}
+  .stat{margin-left:auto;color:#6c7e8c;font-size:13px}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #dae5ee;border-radius:14px;overflow:hidden;margin-bottom:22px}
+  th,td{padding:9px 12px;text-align:left;border-bottom:1px solid #eaf1f6;vertical-align:middle}
+  th{background:#eef5fa;color:#4a6478;font-size:13px;font-weight:800;white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  tr:hover td{background:#f9fcfe}
+  .num{font:800 15px/1 -apple-system,sans-serif;color:#0877c9;width:42px}
+  .tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+  .tag.keep{background:#e6f6ee;color:#168565}
+  .tag.removed{background:#eef1f4;color:#8c9aa6}
+  a{color:#0877c9;text-decoration:none;font-weight:700}
+  a:hover{text-decoration:underline}
+  a.arch{color:#8c9aa6;font-weight:500}
+  .fname{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+  .title{color:#4a6478;font-size:13px;max-width:330px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .note{color:#91a6b4;font-size:12px;max-width:260px}
+  .foot{margin-top:10px;color:#91a6b4;font-size:12px}
+</style>
+<script src="i18n.js" data-fuji-i18n></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>Fuji 竖屏 · 页面编号索引（最终版）</h1>
+  <p class="sub">已按你的清单完成清理：<b>保留 10 个页面</b>，<b>移除 26 个页面</b>（全部移入 <code>backup/20261208-2309-remove-pages/</code>，可恢复）。点击文件名可打开；已移除项指向备份副本，点开即可预览或取回。</p>
+  <div class="bar">
+    <button type="button" id="btnKeep" class="on">只看保留（10）</button>
+    <button type="button" id="btnRemoved">只看已移除（26）</button>
+    <button type="button" id="btnAll">全部显示（36）</button>
+    <span class="stat" id="stat"></span>
+  </div>
+  <table>
+    <thead><tr><th>编号</th><th>状态</th><th>页面（点击打开）</th><th>页面标题</th><th>说明</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="foot">备份目录内 <code>archive/</code> 子目录保存了原 archive 下的 6 个文件，保持原有相对结构。左下角 DEMO 面板可切换全部流程、支付方式与故障状态。</p>
+</div>
+<script>
+var B='backup/20261208-2309-remove-pages/';
+var DATA=[
+ ['07','keep','checkout-ratio-40-60.html','结账页 · 4:6','主稿：订单/支付选择/结果弹窗/现金动画'],
+ ['16','keep','fault-busy.html','故障页 · 忙碌','单类故障独立页（用户保留）'],
+ ['17','keep','fault-cleaning.html','故障页 · 清洗','单类故障独立页（用户保留）'],
+ ['18','keep','fault-cup-blocking.html','故障页 · 卡杯','单类故障独立页（用户保留）'],
+ ['19','keep','fault-order-error.html','故障页 · 订单异常','单类故障独立页（用户保留）'],
+ ['20','keep','fault-out-of-service.html','故障页 · 暂停服务','单类故障独立页（用户保留）'],
+ ['21','keep','fault-pages-portrait-v2.html','故障页 · 状态栏版 · 轨道徽章','下轮 DEMO 故障页入口，七类可切换'],
+ ['25','keep','flow-preparation.html','出货中页 · 制作 / 取走状态','主稿：1/2/3 杯与待取走'],
+ ['26','keep','flow-products.html','商品展示页 · 方案 C','主稿：商品网格与购物车'],
+ ['30','keep','welcome-horizontal-1-row.html','欢迎页新方案 1','主稿：首页'],
+ ['01','removed','checkout-design-2.html','结账页 · 方案 2','独立设计稿'],
+ ['02','removed','checkout-plan-a-v1.html','结账页方案 A-1 · 大整体按钮','早期比例稿'],
+ ['03','removed','checkout-proportion-plan-a.html','结账页比例方案 A','早期比例稿'],
+ ['04','removed','checkout-ratio-25-75.html','结账页 · 2.5:7.5','早期比例稿'],
+ ['05','removed','checkout-ratio-30-70.html','结账页 · 3:7','早期比例稿'],
+ ['06','removed','checkout-ratio-35-65.html','结账页 · 3.5:6.5','比例稿，含旧 DEMO 面板'],
+ ['08','removed','config-compact-1.html','二次配置 · 紧凑方案 1','配置探索稿'],
+ ['09','removed','config-compact-2.html','二次配置 · 紧凑方案 2','配置探索稿'],
+ ['10','removed','config-option-1.html','二次配置 · 紧凑方案 1','配置探索稿'],
+ ['11','removed','config-option-2.html','二次配置 · 紧凑方案 1','配置探索稿'],
+ ['12','removed','config-option-3.html','二次配置 · 紧凑方案 1','配置探索稿'],
+ ['13','removed','config-option-4.html','二次配置 · 紧凑方案 1','配置探索稿'],
+ ['14','removed','config-sheet-design-1-full.html','二次配置 · 全宽纵向面板','配置探索稿'],
+ ['15','removed','config-sheet-design-2-split.html','二次配置 · 左右分栏卡片','配置探索稿'],
+ ['22','removed','fault-pages-portrait.html','故障页 · 六类错误状态','旧版故障聚合页'],
+ ['23','removed','fault-payment-error.html','故障页 · 支付异常','单类故障独立页'],
+ ['24','removed','flow-payment.html','结账页 · 4:6','旧支付页，含旧 DEMO 面板'],
+ ['27','removed','lang-design-2-card-list.html','语言控件设计 2 · 白卡列表','设计已内联进欢迎页'],
+ ['28','removed','payment-page-three-modes.html','支付页 · 三种支付方式','旧支付页'],
+ ['29','removed','preparation-page-portrait.html','出货中页 · 制作 / 取走状态','旧制作页'],
+ ['31','removed','archive/flow-welcome.html','欢迎页新方案 1','旧首页快照'],
+ ['32','removed','archive/lang-design-1-arc.html','语言控件设计 1 · 弧形','被淘汰的语言方案'],
+ ['33','removed','archive/lang-design-3-pill-row.html','语言控件设计 3 · 横排胶囊','被淘汰的语言方案'],
+ ['34','removed','archive/welcome-design-1-language-row.html','欢迎页方案 1 · 语言横排','被淘汰的欢迎页方案'],
+ ['35','removed','archive/welcome-design-2-language-panel.html','欢迎页方案 2 · 语言面板','被淘汰的欢迎页方案'],
+ ['36','removed','archive/welcome-horizontal-2-grid.html','欢迎页新方案 2 · 2×2 网格','被淘汰的欢迎页方案']
+];
+var rows=document.getElementById('rows');
+DATA.forEach(function(r){
+  var href=r[1]==='keep'?r[2]:B+r[2];
+  var tr=document.createElement('tr');
+  tr.setAttribute('data-state',r[1]);
+  tr.innerHTML='<td class="num">'+r[0]+'</td>'+
+    '<td><span class="tag '+r[1]+'">'+(r[1]==='keep'?'保留':'已移除')+'</span></td>'+
+    '<td><a class="fname '+(r[1]==='removed'?'arch':'')+'" href="'+href+'" target="_blank" title="'+href+'">'+r[2]+'</a></td>'+
+    '<td class="title" title="'+r[3]+'">'+r[3]+'</td><td class="note">'+r[4]+'</td>';
+  rows.appendChild(tr);
+});
+function filter(mode){
+  [].forEach.call(rows.querySelectorAll('tr'),function(tr){
+    tr.style.display=(mode==='all'||tr.getAttribute('data-state')===mode)?'':'none';
+  });
+  ['btnKeep','btnRemoved','btnAll'].forEach(function(id){document.getElementById(id).classList.remove('on');});
+  document.getElementById(mode==='keep'?'btnKeep':mode==='removed'?'btnRemoved':'btnAll').classList.add('on');
+  var shown=[].filter.call(rows.querySelectorAll('tr'),function(tr){return tr.style.display!=='none';}).length;
+  document.getElementById('stat').textContent='当前显示 '+shown+' / 36';
+}
+document.getElementById('btnKeep').onclick=function(){filter('keep');};
+document.getElementById('btnRemoved').onclick=function(){filter('removed');};
+document.getElementById('btnAll').onclick=function(){filter('all');};
+filter('keep');
+</script>
+</body>
+</html>
