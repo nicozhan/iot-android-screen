@@ -15,13 +15,7 @@
     home: 'welcome-horizontal-1-row.html',
     products: 'flow-products.html',
     pay: 'checkout-ratio-40-60.html',
-    make: 'flow-preparation.html',
-    faultAll: 'fault-pages-portrait-v2.html',
-    faultBusy: 'fault-busy.html',
-    faultCleaning: 'fault-cleaning.html',
-    faultCup: 'fault-cup-blocking.html',
-    faultOrder: 'fault-order-error.html',
-    faultOut: 'fault-out-of-service.html'
+    make: 'flow-preparation.html'
   };
 
   // 状态地图：分组 → 入口。action 分两类：go=跨页跳转，call=本页原地切换
@@ -145,7 +139,7 @@
     }
     var target = item.go;
     var params = item.p || {};
-    if (isCurrent(target) && (target === F.pay || target === F.make || target === F.faultAll)) {
+    if (isCurrent(target) && (target === F.pay || target === F.make)) {
       var applied = false;
       if (target === F.pay && window.fujiCheckoutView) {
         if (params.methods) window.fujiCheckoutView.setMethods(params.methods);
@@ -155,8 +149,6 @@
         if (params.cups) window.fujiPrepView.setCupCount(params.cups);
         if (params.state) window.fujiPrepView.show(params.state);
         applied = true;
-      } else if (target === F.faultAll && window.fujiFaultView) {
-        applied = window.fujiFaultView.show(params.page, params.state);
       }
       if (applied) { syncNow(item); return; }
     }
