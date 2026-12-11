@@ -893,10 +893,11 @@ function exitCash(){backToSelect();}
   else if(initPay==='vietqr'||initPay==='momo'||initPay==='card')setTimeout(function(){window.openQrModal(initPay);},0);
   window.fujiCheckoutView={setMethods,setState,
     setPayResult:function(s){
+      // DEMO 支付结果：统一使用独立结果弹窗 #resultModal，
+      // 不再复用扫码/现金弹窗（避免标题区出现「扫码支付」这类错位文案）
       if(s!=='paid'&&s!=='failed')return;
-      if(cashModal.classList.contains('open'))paintModalResult(cashModal,s);
-      else if(qrModal.classList.contains('open'))paintModalResult(qrModal,s);
-      else {openQrModal('vietqr');paintModalResult(qrModal,s);}
+      closeQrModal();closeCashModal();
+      openResultModal(s);
     },
     get state(){return state;},get methods(){return methods;}};
 
