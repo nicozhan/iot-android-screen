@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>欢迎页 · 6008 竖屏原型</title>
+<style>
+  :root{
+    --fuji-blue:#0877c9;
+    --fuji-blue-soft:rgba(7,91,158,.88);
+    --text:#102d43;
+    --white:#fff;
+    --welcome-left:60px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#0d1a24;overflow:hidden;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  .stage-wrap{position:absolute;top:0;left:0}
+  .stage{position:relative;width:1080px;height:1920px;transform-origin:top left;overflow:hidden;background:#eaf1f3}
+
+  /* ===== 全屏广告轮播：横向 track 平移（严格照搬参考页） ===== */
+  .welcome-screen{position:relative;width:1080px;height:1920px;overflow:hidden;background:#eaf1f3;cursor:pointer}
+  .welcome-carousel{position:absolute;inset:0;overflow:hidden;background:#eaf1f3}
+  .welcome-track{display:flex;width:100%;height:100%;transform:translateX(0);
+    transition:transform .9s cubic-bezier(.45,.05,.25,1);will-change:transform}
+  .welcome-background{flex:0 0 100%;display:block;width:100%;height:100%;object-fit:cover;object-position:center;
+    user-select:none;-webkit-user-drag:none}
+
+  /* 底部渐变遮罩：压住文字区，保证按钮可读 */
+  .welcome-screen::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+    background:linear-gradient(180deg,rgba(6,28,45,.30) 0%,rgba(6,28,45,0) 26%,rgba(6,28,45,.10) 52%,rgba(6,28,45,.62) 78%,rgba(6,28,45,.88) 100%)}
+
+  /* ===== 开始按钮：严格照搬参考页 ===== */
+  .start-control{position:absolute;z-index:4;left:var(--welcome-left);bottom:20%}
+  .start-button{
+    display:inline-flex;align-items:center;justify-content:center;gap:28px;width:auto;min-width:268px;max-width:448px;
+    min-height:78px;padding:0 32px;
+    border:1px solid rgba(255,255,255,.38);border-radius:16px;color:var(--white);background:var(--fuji-blue-soft);
+    box-shadow:0 8px 24px rgba(28,62,82,.14);
+    font-size:22px;font-weight:650;letter-spacing:.04em;white-space:nowrap;cursor:pointer;
+    transition:background .18s ease,transform .18s ease}
+  .start-button:hover{background:rgba(7,91,158,.96);transform:translateY(-2px)}
+  .start-button:active{transform:translateY(0)}
+  .start-button svg{width:24px;height:24px}
+
+  /* ===== 语言区：7 枚国旗磨砂玻璃按钮，两排 4 + 3 ===== */
+  .welcome-tools{position:absolute;z-index:4;left:var(--welcome-left);bottom:7%;
+    display:flex;flex-wrap:nowrap;align-items:flex-end;gap:12px;max-width:960px}
+  .language-control{display:flex;flex-wrap:nowrap;align-items:center;gap:12px;max-width:960px}
+  .language-button{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    width:132px;height:78px;padding:10px 12px;
+    border:1px solid rgba(255,255,255,.82);border-radius:13px;color:var(--text);
+    background:rgba(255,255,255,.72);box-shadow:0 5px 16px rgba(28,62,82,.08);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    cursor:pointer;transition:color .18s ease,background .18s ease,border-color .18s ease}
+  .language-button:hover{border-color:rgba(7,91,158,.48);background:rgba(255,255,255,.9)}
+  .language-button.active{border-color:var(--fuji-blue);color:var(--white);background:var(--fuji-blue-soft)}
+  .language-flag{font-size:24px;line-height:1}
+  .language-name{font-size:14px;font-weight:600;line-height:1.2;white-space:nowrap}
+
+  /* ===== 语音状态提示（屏幕下方小字，不干扰主视觉） ===== */
+  .voice-hint{position:absolute;z-index:4;left:var(--welcome-left);bottom:calc(20% + 96px);
+    display:flex;align-items:center;gap:8px;font-size:16px;color:rgba(255,255,255,.72);
+    pointer-events:none;opacity:0;transition:opacity .25s ease}
+  .voice-hint.show{opacity:1}
+  .voice-hint .dot{width:8px;height:8px;border-radius:50%;background:#5fd08a}
+
+  /* ===== DEMO 面板 ===== */
+  .demo-trigger{position:absolute;z-index:30;left:26px;top:26px;display:flex;align-items:center;gap:8px;
+    padding:10px 18px;border:0;border-radius:999px;background:#08395c;color:#fff;cursor:pointer;
+    font:800 16px/1 -apple-system,"PingFang SC",sans-serif;letter-spacing:.04em;
+    box-shadow:0 6px 20px rgba(4,26,42,.32)}
+  .demo-trigger i{font-style:normal;font-size:13px;font-weight:600;color:#8fd0ff}
+  .demo-dock{position:absolute;inset:0;z-index:31;display:none}
+  .demo-dock.open{display:block}
+  .demo-scrim{position:absolute;inset:0;background:rgba(6,28,45,.34)}
+  .demo-panel{position:absolute;left:26px;top:74px;width:520px;max-height:1560px;overflow:auto;
+    padding:22px 24px;border-radius:20px;background:#fff;box-shadow:0 20px 48px rgba(16,45,67,.22)}
+  .demo-head{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+  .demo-badge{padding:4px 10px;border-radius:8px;background:#e8f4fd;color:#075b9e;font-size:13px;font-weight:700}
+  .demo-title{font-size:17px;font-weight:700;color:#0a3556}
+  .demo-close{margin-left:auto;width:34px;height:34px;border:0;border-radius:50%;background:#eef5fa;
+    color:#0a3556;font-size:16px;cursor:pointer}
+  .demo-label{margin:16px 0 8px;font-size:13px;font-weight:700;color:#6c8799}
+  .demo-row{display:flex;flex-wrap:wrap;gap:8px}
+  .demo-chip{padding:8px 12px;border:1px solid #d7e5ef;border-radius:10px;background:#f7fbfd;color:#0a3556;
+    font-size:14px;font-weight:600;cursor:pointer}
+  .demo-chip:hover{border-color:#0877c9}
+  .demo-chip.on{background:#0877c9;border-color:#0877c9;color:#fff}
+
+  .toast{position:absolute;z-index:40;left:50%;bottom:120px;transform:translateX(-50%);
+    padding:14px 26px;border-radius:999px;background:rgba(8,57,92,.92);color:#fff;
+    font-size:18px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s ease}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="stage-wrap" id="stageWrap">
+<div class="stage" id="stage">
+
+  <button class="demo-trigger" id="demoFab" type="button" aria-haspopup="dialog" aria-expanded="false">DEMO<i>状态切换</i></button>
+
+  <main class="welcome-screen" id="welcome">
+    <!-- 全屏广告轮播 -->
+    <div class="welcome-carousel" aria-hidden="true">
+      <div class="welcome-track" id="welcomeTrack">
+        <img class="welcome-background" src="assets/ad-1.jpg" alt="" width="941" height="1672" fetchpriority="high">
+        <img class="welcome-background" src="assets/ad-2.jpg" alt="" width="1086" height="1448">
+        <img class="welcome-background" src="assets/ad-1.jpg" alt="" width="941" height="1672">
+      </div>
+    </div>
+
+    <!-- 开始按钮：严格照搬参考页 -->
+    <div class="start-control">
+      <button class="start-button" id="startButton" type="button">
+        <span id="startLabel">开始</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"/></svg>
+      </button>
+    </div>
+
+    <!-- 语言区：7 枚国旗磨砂玻璃按钮，两排 4 + 3 -->
+    <div class="welcome-tools">
+      <div class="language-control" role="group" aria-label="Language">
+        <button class="language-button" type="button" data-language="ja" aria-pressed="false">
+          <span class="language-flag" aria-hidden="true">🇯🇵</span><span class="language-name">日本語</span>
+        </button>
+        <button class="language-button active" type="button" data-language="zh" aria-pressed="true">
+          <span class="language-flag" aria-hidden="true">🇨🇳</span><span class="language-name">简体中文</span>
+        </button>
+        <button class="language-button" type="button" data-language="en" aria-pressed="false">
+          <span class="language-flag" aria-hidden="true">🇺🇸</span><span class="language-name">English</span>
+        </button>
+        <button class="language-button" type="button" data-language="ko" aria-pressed="false">
+          <span class="language-flag" aria-hidden="true">🇰🇷</span><span class="language-name">한국어</span>
+        </button>
+        <button class="language-button" type="button" data-language="vi" aria-pressed="false">
+          <span class="language-flag" aria-hidden="true">🇻🇳</span><span class="language-name">Tiếng Việt</span>
+        </button>
+        <button class="language-button" type="button" data-language="th" aria-pressed="false">
+          <span class="language-flag" aria-hidden="true">🇹🇭</span><span class="language-name">ไทย</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 语音状态提示 -->
+    <div class="voice-hint" id="voiceHint"><span class="dot"></span><span id="voiceHintText">语音播报中</span></div>
+  </main>
+
+  <!-- DEMO 面板 -->
+  <div class="demo-dock" id="demoDock">
+    <div class="demo-scrim" data-close-demo></div>
+    <div class="demo-panel">
+      <div class="demo-head">
+        <span class="demo-badge">DEMO</span>
+        <span class="demo-title">欢迎页状态切换</span>
+        <button class="demo-close" type="button" data-close-demo aria-label="关闭">✕</button>
+      </div>
+
+      <p class="demo-label">广告轮播</p>
+      <div class="demo-row" id="adRow"></div>
+
+      <p class="demo-label">语音</p>
+      <div class="demo-row">
+        <button class="demo-chip" type="button" data-voice="speak">播报引导语</button>
+        <button class="demo-chip" type="button" data-voice="off">关闭语音</button>
+        <button class="demo-chip" type="button" data-voice="on">开启语音</button>
+      </div>
+
+      <p class="demo-label">语言</p>
+      <div class="demo-row" id="langRow"></div>
+
+      <p class="demo-label">跳转</p>
+      <div class="demo-row">
+        <button class="demo-chip" type="button" data-go="flow-products.html">商品页</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ===== 舞台等比缩放 =====
+  var stage = document.getElementById('stage');
+  var stageWrap = document.getElementById('stageWrap');
+  function fit() {
+    var s = Math.min(innerWidth / 1080, innerHeight / 1920);
+    stage.style.transform = 'scale(' + s + ')';
+    stageWrap.style.width = 1080 * s + 'px';
+    stageWrap.style.height = 1920 * s + 'px';
+  }
+  addEventListener('resize', fit);
+  fit();
+
+  // ===== 提示条 =====
+  var toast = document.getElementById('toast');
+  var toastTimer;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 1800);
+  }
+
+  // ===== 全屏广告轮播（横向 track 平移，5 秒一张）=====
+  var track = document.getElementById('welcomeTrack');
+  var slides = Array.prototype.slice.call(track.children);
+  var slideCount = slides.length;
+  var interval = 5000;
+  var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var index = 0;
+  var timer = null;
+
+  function render(nextIndex) {
+    index = nextIndex;
+    track.style.transform = 'translateX(-' + index * 100 + '%)';
+    syncAdChips();
+  }
+  function advance() {
+    if (reduceMotion) { render((index + 1) % slideCount); return; }
+    render(index + 1);
+  }
+  function start() {
+    stop();
+    timer = window.setInterval(advance, interval);
+  }
+  function stop() {
+    if (timer !== null) { window.clearInterval(timer); timer = null; }
+  }
+  track.addEventListener('transitionend', function (event) {
+    if (event.target !== track || event.propertyName !== 'transform') return;
+    if (index < slideCount) return;
+    track.style.transition = 'none';
+    render(0);
+    void track.offsetWidth;
+    track.style.transition = '';
+  });
+  start();
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stop(); else start();
+  });
+
+  // ===== 语音（Web Speech API）=====
+  var voiceHint = document.getElementById('voiceHint');
+  var voiceHintText = document.getElementById('voiceHintText');
+  var voiceEnabled = true;
+  var spoken = false;
+
+  var SPEECH = {
+    zh: '欢迎使用，请点击下方开始按钮选择商品',
+    en: 'Welcome. Please tap the start button below to select a drink',
+    ja: 'ようこそ Hills の自販機をご利用ください。下の開始ボタンを押してください',
+    ko: '환영합니다. 아래 시작 버튼을 눌러 음료를 선택하세요',
+    vi: 'Xin chào. Vui lòng nhấn nút Bắt đầu bên dưới để chọn đồ uống',
+    th: 'ยินดีต้อนรับ กรุณากดปุ่มเริ่มด้านล่างเพื่อเลือกเครื่องดื่ม'
+  };
+  var LANG_NAME = { zh: 'zh-CN', en: 'en-US', ja: 'ja-JP', ko: 'ko-KR', vi: 'vi-VN', th: 'th-TH' };
+
+  function currentLang() {
+    var b = document.querySelector('.language-button.active');
+    return b ? b.dataset.language : 'zh';
+  }
+
+  function speak(text, lang) {
+    if (!voiceEnabled) return;
+    if (!('speechSynthesis' in window)) {
+      flashHint('当前浏览器不支持语音');
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      var u = new window.SpeechSynthesisUtterance(text || SPEECH[currentLang()]);
+      u.lang = LANG_NAME[currentLang()] || 'zh-CN';
+      u.rate = 0.95;
+      u.pitch = 1;
+      u.onstart = function () { flashHint('语音播报中'); };
+      u.onend = function () { voiceHint.classList.remove('show'); };
+      u.onerror = function () { voiceHint.classList.remove('show'); };
+      window.speechSynthesis.speak(u);
+    } catch (e) {
+      voiceHint.classList.remove('show');
+    }
+  }
+
+  var hintTimer;
+  function flashHint(text) {
+    voiceHintText.textContent = text;
+    voiceHint.classList.add('show');
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(function () { voiceHint.classList.remove('show'); }, 2200);
+  }
+
+  // 进入页面 600ms 后自动播报一次
+  setTimeout(function () {
+    if (!spoken) { spoken = true; speak(); }
+  }, 600);
+
+  // 页面卸载时停止发声
+  addEventListener('pagehide', function () {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  });
+
+  // ===== 开始按钮 =====
+  var startButton = document.getElementById('startButton');
+  var welcome = document.getElementById('welcome');
+  var startLabel = document.getElementById('startLabel');
+
+  function goToProducts() {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    voiceHint.classList.remove('show');
+    var target = new URL('flow-products.html', location.href);
+    target.searchParams.set('embed', '1');
+    location.href = target.href;
+  }
+
+  startButton.addEventListener('click', function (e) {
+    e.stopPropagation();
+    goToProducts();
+  });
+
+  // 整屏可点，但语言区与 DEMO 不触发跳转
+  welcome.addEventListener('click', function (e) {
+    if (e.target.closest('.language-control')) return;
+    if (e.target.closest('.demo-trigger')) return;
+    goToProducts();
+  });
+
+  // ===== 语言切换 =====
+  var languageButtons = Array.prototype.slice.call(document.querySelectorAll('.language-button'));
+  languageButtons.forEach(function (b) {
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      e.preventDefault();
+      var lang = b.dataset.language;
+      languageButtons.forEach(function (x) {
+        var active = x.dataset.language === lang;
+        x.classList.toggle('active', active);
+        x.setAttribute('aria-pressed', String(active));
+      });
+      try { localStorage.setItem('fujiLanguage', lang); } catch (err) {}
+      startLabel.textContent = lang === 'zh' ? '开始' : 'Start';
+      speak(SPEECH[lang]);
+    });
+  });
+
+  // 初始语言：URL ?lang 优先，其次本机保存
+  (function initLang() {
+    var req = new URLSearchParams(location.search).get('lang');
+    var saved = null;
+    try { saved = localStorage.getItem('fujiLanguage'); } catch (e) {}
+    var lang = req || saved || 'zh';
+    var btn = document.querySelector('.language-button[data-language="' + lang + '"]');
+    if (!btn) btn = document.querySelector('.language-button[data-language="zh"]');
+    if (btn) {
+      languageButtons.forEach(function (x) {
+        var active = x === btn;
+        x.classList.toggle('active', active);
+        x.setAttribute('aria-pressed', String(active));
+      });
+    }
+    startLabel.textContent = (btn && btn.dataset.language === 'zh') ? '开始' : 'Start';
+  })();
+
+  // ===== DEMO 面板 =====
+  var dock = document.getElementById('demoDock');
+  var fab = document.getElementById('demoFab');
+  function setDock(open) {
+    dock.classList.toggle('open', open);
+    fab.setAttribute('aria-expanded', String(open));
+  }
+  fab.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setDock(!dock.classList.contains('open'));
+  });
+  dock.addEventListener('click', function (e) {
+    if (e.target.closest('[data-close-demo]')) setDock(false);
+  });
+
+  // 广告 chip
+  var adRow = document.getElementById('adRow');
+  var adChips = [];
+  for (var i = 0; i < slideCount; i++) {
+    (function (n) {
+      var c = document.createElement('button');
+      c.className = 'demo-chip';
+      c.type = 'button';
+      c.textContent = '广告 ' + (n + 1);
+      c.addEventListener('click', function () { render(n); });
+      adRow.appendChild(c);
+      adChips.push(c);
+    })(i);
+  }
+  function syncAdChips() {
+    adChips.forEach(function (c, i) { c.classList.toggle('on', i === index); });
+  }
+  syncAdChips();
+
+  // 语言 chip
+  var langRow = document.getElementById('langRow');
+  var langChips = [];
+  languageButtons.forEach(function (b) {
+    var c = document.createElement('button');
+    c.className = 'demo-chip';
+    c.type = 'button';
+    c.textContent = b.querySelector('.language-name').textContent;
+    c.addEventListener('click', function () { b.click(); });
+    langRow.appendChild(c);
+    langChips.push({ btn: c, lang: b.dataset.language });
+  });
+  function syncLangChips() {
+    langChips.forEach(function (x) {
+      x.btn.classList.toggle('on', x.lang === currentLang());
+    });
+  }
+  languageButtons.forEach(function () { setTimeout(syncLangChips, 0); });
+
+  // 语音 chip
+  Array.prototype.forEach.call(document.querySelectorAll('[data-voice]'), function (b) {
+    b.addEventListener('click', function () {
+      var act = b.dataset.voice;
+      if (act === 'speak') { speak(); showToast('已触发语音播报'); }
+      else if (act === 'off') { voiceEnabled = false; if ('speechSynthesis' in window) window.speechSynthesis.cancel(); voiceHint.classList.remove('show'); showToast('语音已关闭'); }
+      else { voiceEnabled = true; showToast('语音已开启'); }
+    });
+  });
+
+  // 跳转 chip
+  Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (b) {
+    b.addEventListener('click', function () {
+      var target = new URL(b.dataset.go, location.href);
+      target.searchParams.set('embed', '1');
+      location.href = target.href;
+    });
+  });
+
+  // 选中语言变化时同步 DEMO chip
+  var origSet = setInterval;
+  setInterval = function () { return origSet.apply(null, arguments); };
+  languageButtons.forEach(function (b) {
+    b.addEventListener('click', function () { setTimeout(syncLangChips, 0); });
+  });
+})();
+</script>
+</body>
+</html>
