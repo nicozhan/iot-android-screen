@@ -56,6 +56,20 @@
   .sev-warn{color:#C05621;}
   .sev-err{color:#C53030;}
   .sev-cfg{color:#6B46C1;}
+
+  /* ---- 全部测试出货（批量） ---- */
+  .ship-all-btn{height:44px;margin-left:auto;padding:0 22px;border:1px solid var(--dark);border-radius:4px;
+    background:var(--dark);color:#fff;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .ship-all-btn:hover{background:#1F1F1F}
+  .ship-all-btn:disabled{opacity:.4;cursor:not-allowed}
+  .ship-all-list{max-height:240px;overflow-y:auto;border:1px solid var(--line);border-radius:4px;
+    padding:12px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+  .ship-all-lane{font-family:var(--mono);font-size:12px;padding:3px 8px;border:1px solid var(--line);
+    border-radius:3px;background:var(--card);color:var(--sub)}
+  .ship-all-count{display:flex;align-items:baseline;gap:9px;margin-top:14px;font-size:15px;color:var(--sub)}
+  .ship-all-count b{font-size:27px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+  .lane-cell.is-running{border-color:var(--dark);box-shadow:0 0 0 2px rgba(0,0,0,.2)}
+  .lane-grid.is-busy .lane-cell{cursor:wait}
 </style>
 </head>
 <body>
@@ -64,6 +78,7 @@
   <div class="vs-topbar">
     <button class="vs-btn-line" data-href="beats-01-home.html">&#8592; 返回首页</button>
     <div class="page-title">测试出货</div>
+    <button class="ship-all-btn" id="shipAllOpen" type="button">全部测试出货</button>
   </div>
 
   <main class="vs-main" style="gap:0">
@@ -145,6 +160,76 @@
       </div>
     </div>
   </div>
+
+  <!-- ============ 全部测试出货 · 二次确认 ============ -->
+  <div class="vs-overlay" id="ship-all-confirm">
+    <div class="vs-modal" style="width:600px">
+      <div class="vs-modal-head">
+        <div class="vs-modal-title">全部测试出货</div>
+        <button class="vs-modal-close" data-close-hide>&#10005;</button>
+      </div>
+      <div class="vs-modal-body">
+        <div class="modal-desc">将按货道顺序依次出货全部可用货道（共 74 个），过程中可暂停、继续或取消。</div>
+        <div class="ship-all-list" id="ship-all-list"></div>
+      </div>
+      <div class="md-foot">
+        <button class="md-btn md-btn-line" data-close-hide>取消</button>
+        <button class="md-btn md-btn-dark" id="shipAllStart" type="button">开始全部出货</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 全部测试出货 · 执行中（进度 + 暂停/继续/取消 + IoT 日志） ============ -->
+  <div class="vs-overlay" id="ship-all-running">
+    <div class="vs-modal" style="width:700px">
+      <div class="vs-modal-head">
+        <div class="vs-modal-title">全部出货中</div>
+      </div>
+      <div class="vs-modal-body">
+        <div class="ship-run-body">
+          <div class="ship-run-left">
+            <div class="modal-desc" id="ship-all-desc">货道正在出货…</div>
+            <div class="ship-cfg-readout" id="ship-all-readout"></div>
+            <div class="ship-bar"><span class="ship-bar-fill" id="ship-all-bar"></span></div>
+            <div class="ship-all-count" id="ship-all-count"></div>
+            <div class="md-foot" style="justify-content:flex-start;padding:0;margin-top:18px;gap:12px;">
+              <button class="md-btn md-btn-orange" id="shipAllPause" type="button">暂停</button>
+              <button class="md-btn md-btn-line" id="shipAllCancel" type="button">取消出货</button>
+            </div>
+          </div>
+          <div class="ship-run-right">
+            <div class="iot-head"><span class="iot-dot"></span>系统 IoT 日志</div>
+            <div class="iot-log" id="ship-all-log"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 全部测试出货 · 完成汇总 ============ -->
+  <div class="vs-overlay" id="ship-all-done" data-modal-safe>
+    <div class="vs-modal" style="width:700px">
+      <div class="vs-modal-head">
+        <div class="vs-modal-title">全部出货完成</div>
+      </div>
+      <div class="vs-modal-body">
+        <div class="ship-run-body">
+          <div class="ship-run-left">
+            <div class="modal-desc" id="ship-all-done-desc"></div>
+            <div class="ship-cfg-readout" id="ship-all-done-readout"></div>
+            <div class="ship-bar"><span class="ship-bar-fill" style="width:100%"></span></div>
+            <div class="md-foot" style="justify-content:flex-start;padding:0;margin-top:18px;">
+              <button class="md-btn md-btn-dark" id="shipAllDone" type="button" data-close-hide>确定</button>
+            </div>
+          </div>
+          <div class="ship-run-right">
+            <div class="iot-head"><span class="iot-dot done"></span>系统 IoT 日志</div>
+            <div class="iot-log" id="ship-all-done-log"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -159,17 +244,20 @@
               '混合坚果', '海苔', '三明治', '饭团', '阿萨姆奶茶', '豆奶', '椰汁', '纸巾'];
   var OVERRIDES = { '5-3': 'fault', '7-5': 'empty', '3-7': 'empty', '9-2': 'fault', '10-8': 'empty', '2-4': 'fault' };
 
+  var LANE_SEQUENCE = [];   /* 货道顺序快照（行优先），批量出货按此顺序执行 */
   function renderLanes() {
     var grid = document.getElementById('lane-grid');
     if (!grid) return;
     var html = '', idx = 0;
+    LANE_SEQUENCE = [];
     for (var r = 1; r <= 10; r++) {
       for (var c = 1; c <= 8; c++) {
         var id = r + '-' + c;
         var st = OVERRIDES[id] || 'ok';
         var prod = POOL[idx % POOL.length]; idx++;
+        LANE_SEQUENCE.push({ id: id, st: st, name: st === 'ok' ? prod : (st === 'empty' ? '空' : '故障') });
         if (st === 'ok') {
-          html += '<button class="pm-lane-card lane-cell ok" data-ship="#ship-confirm">' +
+          html += '<button class="pm-lane-card lane-cell ok" data-lane="' + id + '" data-ship="#ship-confirm">' +
                     '<span class="pm-lane-no">' + id + '</span>' +
                     '<span class="pm-lane-name">' + prod + '</span>' +
                   '</button>';
@@ -291,6 +379,255 @@
   }).observe(doneOv, { attributes: true });
 
   renderLanes();
+
+  /* ================= 全部测试出货（批量，按货道顺序依次） ================= */
+  (function initShipAll() {
+    var LANE_MS = 1200;    /* 单货道出货时长 */
+    var TICK_MS = 100;     /* 进度刷新粒度 */
+    var zTop = 9000;
+
+    var A = {
+      list: [],        /* 待出货货道 [{lane, name}] */
+      idx: -1,         /* 当前货道索引 */
+      timer: null,
+      paused: false,
+      laneMs: 0,       /* 当前货道已耗时 */
+      lines: [],       /* 当前货道日志行 */
+      pushed: 0,       /* 当前货道已推日志行数 */
+      logHtml: [],     /* 累积日志 HTML */
+      done: 0,
+      fail: 0,
+      t0: 0,
+      busy: false
+    };
+
+    var E = {
+      open: document.getElementById('shipAllOpen'),
+      ovConfirm: document.getElementById('ship-all-confirm'),
+      ovRun: document.getElementById('ship-all-running'),
+      ovDone: document.getElementById('ship-all-done'),
+      listBox: document.getElementById('ship-all-list'),
+      start: document.getElementById('shipAllStart'),
+      desc: document.getElementById('ship-all-desc'),
+      readout: document.getElementById('ship-all-readout'),
+      bar: document.getElementById('ship-all-bar'),
+      count: document.getElementById('ship-all-count'),
+      log: document.getElementById('ship-all-log'),
+      pause: document.getElementById('shipAllPause'),
+      cancel: document.getElementById('shipAllCancel'),
+      doneDesc: document.getElementById('ship-all-done-desc'),
+      doneReadout: document.getElementById('ship-all-done-readout'),
+      doneLog: document.getElementById('ship-all-done-log'),
+      doneBtn: document.getElementById('shipAllDone')
+    };
+
+    function ovOpen(sel) {
+      var ov = document.querySelector(sel);
+      if (!ov) return;
+      document.querySelectorAll('.vs-overlay.show').forEach(function (o) { if (o !== ov) ovClose(o); });
+      ov.style.display = '';
+      ov.style.zIndex = String(++zTop);
+      ov.classList.add('show');
+    }
+    function ovClose(sel) {
+      var ov = typeof sel === 'string' ? document.querySelector(sel) : sel;
+      if (!ov) return;
+      ov.classList.remove('show');
+      ov.style.display = 'none';
+    }
+    function say(msg) { if (window.VS && window.VS.toast) window.VS.toast(msg); }
+    function fmt(sec) {
+      var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+      return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    /* ---- 打开二次确认：统计 + 货道清单 ---- */
+    function openConfirm() {
+      var all = (typeof LANE_SEQUENCE !== 'undefined' && LANE_SEQUENCE.length)
+        ? LANE_SEQUENCE
+        : [];
+      A.list = all.filter(function (x) { return x.st === 'ok'; });
+      var fault = all.filter(function (x) { return x.st === 'fault'; }).length;
+      var empty = all.filter(function (x) { return x.st === 'empty'; }).length;
+
+      if (E.desc) {
+        E.desc.textContent = '将按货道顺序依次出货全部可用货道（共 ' + A.list.length +
+          ' 个），过程中可暂停、继续或取消。';
+      }
+      if (E.listBox) {
+        var html = '';
+        A.list.forEach(function (x) { html += '<span class="ship-all-lane">' + x.id + '</span>'; });
+        E.listBox.innerHTML = html || '<span class="ship-all-lane">暂无可出货货道</span>';
+      }
+      ovOpen('#ship-all-confirm');
+    }
+
+    /* ---- 网格高亮 ---- */
+    function markRunning(lane) {
+      var grid = document.getElementById('lane-grid');
+      if (!grid) return;
+      var prev = grid.querySelector('.lane-cell.is-running');
+      if (prev) prev.classList.remove('is-running');
+      if (lane) {
+        var cell = grid.querySelector('.lane-cell[data-lane="' + lane + '"]');
+        if (cell) cell.classList.add('is-running');
+      }
+    }
+
+    /* ---- 日志 ---- */
+    function appendLine(line, idx) {
+      var d = new Date(A.t0 + idx * 200);
+      var ts = d.toTimeString().slice(0, 8);
+      var html = '<span class="iot-time">' + ts + '</span> <span class="iot-sev sev-' +
+        line[0].toLowerCase() + '">' + line[0] + '</span> ' + esc(line[1]);
+      A.logHtml.push('<div class="iot-line">' + html + '</div>');
+      if (E.log) {
+        var div = document.createElement('div');
+        div.className = 'iot-line';
+        div.innerHTML = html;
+        E.log.appendChild(div);
+        E.log.scrollTop = E.log.scrollHeight;
+      }
+    }
+
+    /* ---- 状态刷新 ---- */
+    function refresh() {
+      var cur = A.list[A.idx];
+      var lanePct = A.list.length ? Math.min(100, (A.laneMs / LANE_MS) * 100) : 0;
+      var totalPct = A.list.length ? ((A.idx + lanePct / 100) / A.list.length) * 100 : 0;
+      if (E.bar) E.bar.style.width = totalPct.toFixed(1) + '%';
+      if (E.count) {
+        E.count.innerHTML = '已完成 <b>' + A.done + '</b> / ' + A.list.length + ' 个货道';
+      }
+      if (E.readout) {
+        E.readout.textContent = cur
+          ? '当前货道 ' + cur.id + ' · ' + cur.name + '（本道 ' + Math.round(lanePct) + '%）'
+          : '';
+      }
+      if (E.desc) {
+        E.desc.textContent = A.paused
+          ? '已暂停 —— 点「继续」恢复出货'
+          : (cur ? '货道正在出货…' : '全部货道出货完成');
+      }
+    }
+
+    /* ---- 推进一个货道 ---- */
+    function beginLane() {
+      if (A.idx >= A.list.length) { finish(); return; }
+      var cur = A.list[A.idx];
+      A.laneMs = 0;
+      A.pushed = 0;
+      A.lines = buildLines(cur.name, cur.id);
+      markRunning(cur.id);
+      refresh();
+    }
+
+    /* ---- 主循环 ---- */
+    function tick() {
+      if (A.paused || !A.busy) return;
+      A.laneMs += TICK_MS;
+      /* 日志按本道进度均匀推送 */
+      var want = Math.floor((A.laneMs / LANE_MS) * A.lines.length);
+      while (A.pushed < want) { appendLine(A.lines[A.pushed], A.pushed); A.pushed++; }
+      if (A.laneMs >= LANE_MS) {
+        while (A.pushed < A.lines.length) { appendLine(A.lines[A.pushed], A.pushed); A.pushed++; }
+        A.done++;
+        A.idx++;
+        beginLane();
+        return;
+      }
+      refresh();
+    }
+
+    function startTimer() {
+      stopTimer();
+      A.timer = setInterval(tick, TICK_MS);
+    }
+    function stopTimer() { if (A.timer) { clearInterval(A.timer); A.timer = null; } }
+
+    /* ---- 开始 ---- */
+    function start() {
+      if (!A.list.length) { say('暂无可出货货道'); return; }
+      A.idx = 0; A.done = 0; A.fail = 0; A.laneMs = 0; A.pushed = 0;
+      A.lines = []; A.logHtml = []; A.paused = false; A.busy = true;
+      A.t0 = Date.now();
+      if (E.log) E.log.innerHTML = '';
+      if (E.pause) E.pause.textContent = '暂停';
+      var grid = document.getElementById('lane-grid');
+      if (grid) grid.classList.add('is-busy');
+      if (E.open) E.open.disabled = true;
+      ovOpen('#ship-all-running');
+      beginLane();
+      startTimer();
+    }
+
+    /* ---- 暂停 / 继续 ---- */
+    function pause() {
+      if (!A.busy || A.paused) return;
+      A.paused = true;
+      stopTimer();
+      if (E.pause) { E.pause.textContent = '继续'; E.pause.classList.remove('md-btn-orange'); E.pause.classList.add('md-btn-green'); }
+      refresh();
+    }
+    function resume() {
+      if (!A.busy || !A.paused) return;
+      A.paused = false;
+      if (E.pause) { E.pause.textContent = '暂停'; E.pause.classList.remove('md-btn-green'); E.pause.classList.add('md-btn-orange'); }
+      startTimer();
+      refresh();
+    }
+
+    /* ---- 取消 ---- */
+    function cancel() {
+      if (!A.busy) return;
+      stopTimer();
+      A.busy = false; A.paused = false;
+      markRunning(null);
+      var grid = document.getElementById('lane-grid');
+      if (grid) grid.classList.remove('is-busy');
+      if (E.open) E.open.disabled = false;
+      if (E.pause) { E.pause.textContent = '暂停'; E.pause.classList.remove('md-btn-green'); E.pause.classList.add('md-btn-orange'); }
+      ovClose('#ship-all-running');
+      say('已取消全部出货（已完成 ' + A.done + ' / ' + A.list.length + '）');
+    }
+
+    /* ---- 完成 ---- */
+    function finish() {
+      stopTimer();
+      A.busy = false; A.paused = false;
+      markRunning(null);
+      var grid = document.getElementById('lane-grid');
+      if (grid) grid.classList.remove('is-busy');
+      if (E.open) E.open.disabled = false;
+      if (E.pause) { E.pause.textContent = '暂停'; E.pause.classList.remove('md-btn-green'); E.pause.classList.add('md-btn-orange'); }
+      var sec = (Date.now() - A.t0) / 1000;
+      if (E.doneDesc) {
+        E.doneDesc.textContent = '全部 ' + A.list.length + ' 个货道已按顺序完成出货测试。';
+      }
+      if (E.doneReadout) {
+        E.doneReadout.textContent = '成功 ' + A.done + ' 个 · 失败 ' + A.fail + ' 个 · 总耗时 ' + fmt(sec);
+      }
+      if (E.doneLog) {
+        E.doneLog.innerHTML = A.logHtml.join('');
+        E.doneLog.scrollTop = E.doneLog.scrollHeight;
+      }
+      ovClose('#ship-all-running');
+      ovOpen('#ship-all-done');
+    }
+
+    /* ---- 绑定 ---- */
+    if (E.open) E.open.addEventListener('click', openConfirm);
+    if (E.start) E.start.addEventListener('click', start);
+    if (E.pause) E.pause.addEventListener('click', function () { A.paused ? resume() : pause(); });
+    if (E.cancel) E.cancel.addEventListener('click', cancel);
+    if (E.doneBtn) E.doneBtn.addEventListener('click', function () { E.doneLog.innerHTML = ''; });
+
+    /* 批量执行期间禁用单格出货 */
+    document.addEventListener('click', function (ev) {
+      if (!A.busy) return;
+      if (ev.target.closest && ev.target.closest('[data-ship]')) { ev.preventDefault(); ev.stopPropagation(); }
+    }, true);
+  })();
 })();
 </script>
 <script src="../shared/i18n.js" defer></script>
