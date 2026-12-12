@@ -96,14 +96,14 @@
 .welcome-logo-hit{position:absolute;z-index:6;top:0;left:0;width:17%;height:8%;padding:0;border:0;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 /* 开始按钮：横版蓝底 + 右箭头 */
-.start-control{position:absolute;z-index:4;left:var(--welcome-left);bottom:20%}
-.start-button{display:inline-flex;align-items:center;justify-content:center;gap:28px;width:auto;min-width:268px;max-width:448px;
-  min-height:78px;padding:0 32px;border:1px solid rgba(255,255,255,.38);border-radius:16px;color:#fff;background:rgba(7,91,158,.88);
-  box-shadow:0 8px 24px rgba(28,62,82,.14);font:inherit;font-size:22px;font-weight:650;letter-spacing:.04em;white-space:nowrap;cursor:pointer;
+.start-control{position:absolute;z-index:4;left:var(--welcome-left);bottom:206px}
+.start-button{display:inline-flex;align-items:center;justify-content:center;gap:28px;width:auto;min-width:400px;max-width:560px;
+  min-height:96px;padding:0 40px;border:1px solid rgba(255,255,255,.38);border-radius:18px;color:#fff;background:rgba(7,91,158,.88);
+  box-shadow:0 8px 24px rgba(28,62,82,.14);font:inherit;font-size:26px;font-weight:650;letter-spacing:.04em;white-space:nowrap;cursor:pointer;
   transition:background .18s ease,transform .18s ease}
 .start-button:hover{background:rgba(7,91,158,.96);transform:translateY(-2px)}
 .start-button:active{transform:translateY(0)}
-.start-button svg{width:24px;height:24px;flex:none}
+.start-button svg{width:30px;height:30px;flex:none}
 
 /* 左下语言区：横版同款国旗 + 名称半透明卡 */
 .opt:hover{background:#f2f7fb}
@@ -127,7 +127,7 @@
 .debug-chip.is-active{border-color:#fff;background:rgba(255,255,255,.26)}
 
 /* 语言区：6 枚国旗磨砂玻璃按钮（严格照搬参考页） */
-.welcome-tools{position:absolute;z-index:4;left:var(--welcome-left);bottom:7%;
+.welcome-tools{position:absolute;z-index:4;left:var(--welcome-left);bottom:68px;
   display:flex;flex-wrap:nowrap;align-items:flex-end;gap:12px;max-width:960px}
 .language-control{display:flex;flex-wrap:nowrap;align-items:center;gap:12px;max-width:960px}
 .language-button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
@@ -139,12 +139,6 @@
 .language-button.active{border-color:var(--fuji-blue);color:#fff;background:rgba(7,91,158,.88)}
 .language-flag{font-size:24px;line-height:1}
 .language-name{font-size:14px;font-weight:600;line-height:1.2;white-space:nowrap}
-/* 语音状态提示 */
-.voice-hint{position:absolute;z-index:4;left:var(--welcome-left);bottom:calc(20% + 96px);
-  display:flex;align-items:center;gap:8px;font-size:16px;color:rgba(255,255,255,.72);pointer-events:none;
-  opacity:0;transition:opacity .25s ease}
-.voice-hint.show{opacity:1}
-.voice-hint .dot{width:8px;height:8px;border-radius:50%;background:#5fd08a}
 </style>
 <style id="fujiMoneyUnitCss">.money-unit{font-size:.36em;font-weight:700;margin-left:8px;letter-spacing:0;vertical-align:baseline}
 .goods-total strong,.order-total strong,strong.total{font-size:84px}
@@ -211,8 +205,7 @@
       </div>
     </div>
 
-    <div class="voice-hint" id="voiceHint"><span class="dot"></span><span id="voiceHintText">语音播报中</span></div>
-
+    
     <div class="start-control">
       <button class="start-button" id="startButton" type="button">
         <span id="startLabel">开始</span>
@@ -280,8 +273,6 @@
   const startButton = document.getElementById('startButton');
   const startLabel = document.getElementById('startLabel');
   const preview = new URLSearchParams(location.search).has('preview');
-  const voiceHint = document.getElementById('voiceHint');
-  const voiceHintText = document.getElementById('voiceHintText');
 
   // ---------- 语音（Web Speech API）----------
   const SPEECH = {
@@ -299,25 +290,17 @@
     const b = document.querySelector('.language-button.active');
     return b ? b.dataset.language : 'zh';
   }
-  function flashHint(text) {
-    voiceHintText.textContent = text;
-    voiceHint.classList.add('show');
-    clearTimeout(window.__fujiVoiceHintTimer);
-    window.__fujiVoiceHintTimer = setTimeout(() => voiceHint.classList.remove('show'), 2200);
-  }
   function speak(text) {
     if (!voiceEnabled) return;
-    if (!('speechSynthesis' in window)) { flashHint('当前浏览器不支持语音'); return; }
+    if (!('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
       const u = new window.SpeechSynthesisUtterance(text || SPEECH[currentLang()]);
       u.lang = LANG_NAME[currentLang()] || 'zh-CN';
       u.rate = 0.95;
-      u.onstart = () => flashHint('语音播报中');
-      u.onend = () => voiceHint.classList.remove('show');
-      u.onerror = () => voiceHint.classList.remove('show');
+      u.onend = () => {};
       window.speechSynthesis.speak(u);
-    } catch (e) { voiceHint.classList.remove('show'); }
+    } catch (e) { /* 忽略语音异常 */ }
   }
   window.fujiWelcomeVoice = { speak: speak, enable: function(v){ voiceEnabled = v; }, isEnabled: function(){ return voiceEnabled; } };
 
@@ -357,7 +340,6 @@
   // ---------- 开始跳转 ----------
   function go() {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    voiceHint.classList.remove('show');
     if (preview) {
       showToast('开始 · 演示');
       return;

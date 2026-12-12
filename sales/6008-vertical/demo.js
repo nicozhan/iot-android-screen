@@ -21,21 +21,18 @@
   // 状态地图：分组 → 入口。action 分两类：go=跨页跳转，call=本页原地切换
   var GROUPS = [
     { label: '流程页面', items: [
-      { t: '交付首页', go: 'index.html', p: {} },
       { t: '欢迎页', go: F.home, p: {} },
       { t: '商品页', go: F.products, p: {} },
       { t: '支付页', go: F.pay, p: { methods: 3, state: 'confirm' } },
       { t: '制作页', go: F.make, p: { cups: 3, state: 'make1' } }
     ]},
-    { label: '支付页 · 方式', items: [
-      { t: '1 种 · 扫码', go: F.pay, p: { methods: 1, ways: 'vietqr', state: 'confirm' } },
-      { t: '1 种 · POS', go: F.pay, p: { methods: 1, ways: 'card', state: 'confirm' } },
-      { t: '1 种 · 现金', go: F.pay, p: { methods: 1, ways: 'cash', state: 'confirm' } },
-      { t: '2 种 · 扫码+现金', go: F.pay, p: { methods: 2, ways: 'vietqr,cash', state: 'confirm' } },
-      { t: '2 种 · 扫码1+扫码2', go: F.pay, p: { methods: 2, ways: 'vietqr,momo', state: 'confirm' } },
-      { t: '3 种 · 扫码+现金+刷卡', go: F.pay, p: { methods: 3, ways: 'vietqr,cash,card', state: 'confirm' } }
-    ]},
-    { label: '支付页 · 状态', items: [
+      { label: '支付方式 · 多选', kind: 'ways', items: [
+{ id: 'vietqr', t: 'VQR' },
+{ id: 'momo', t: 'MOMO' },
+{ id: 'cash', t: '现金' },
+{ id: 'card', t: 'POS' }
+]},
+{ label: '支付页 · 状态', items: [
       { t: '方式选择页', act: 'payState', v: 'confirm' },
       { t: '扫码支付', act: 'payState', v: 'waiting' },
       { t: '现金支付', act: 'payState', v: 'cash' },
@@ -49,15 +46,18 @@
       { t: '已投入现金', go: F.products, p: { cart: 1, cash: 50000 } },
       { t: '现金为 0', go: F.products, p: { cart: 1, cash: 0 } }
     ]},
-    { label: '制作页 · 杯数', items: [
-      { t: '1 杯', go: F.make, p: { cups: 1, state: 'make1' } },
-      { t: '2 杯', go: F.make, p: { cups: 2, state: 'make1' } },
-      { t: '3 杯', go: F.make, p: { cups: 3, state: 'make1' } }
+    { label: '制作页 · 杯数', kind: 'cups', items: [
+      { t: '1 杯', n: 1, go: F.make, p: { cups: 1, state: 'make1' } },
+      { t: '2 杯', n: 2, go: F.make, p: { cups: 2, state: 'make1' } },
+      { t: '3 杯', n: 3, go: F.make, p: { cups: 3, state: 'make1' } }
     ]},
-    { label: '制作页 · 阶段', items: [
+    { label: '制作页 · 阶段', kind: 'stage', items: [
       { t: '制作中', go: F.make, p: { cups: 3, state: 'make1' } },
       { t: '待取走(第1杯)', go: F.make, p: { cups: 3, state: 'ready1' } },
       { t: '末杯待取走', go: F.make, p: { cups: 3, state: 'ready3' } }
+    ]},
+    { label: '制作页 · 操作', items: [
+      { t: '取走当前杯', act: 'takeCup' }
     ]}
   ];
 
@@ -79,6 +79,13 @@
     '.fuji-demo-chip{padding:12px 18px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:rgba(255,255,255,.10);color:#fff;font:700 18px/1 -apple-system,"PingFang SC",sans-serif;cursor:pointer;white-space:nowrap}',
     '.fuji-demo-chip:hover{background:rgba(255,255,255,.22)}',
     '.fuji-demo-chip.is-now{border-color:#fff;background:#fff;color:#08395c}',
+    '.fuji-demo-chip.is-cur{border-color:#7fd4ff;background:rgba(127,212,255,.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(127,212,255,.5)}',
+    '.fuji-demo-check{display:flex;align-items:center;gap:11px;padding:11px 18px 11px 13px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:rgba(255,255,255,.10);color:#fff;font:700 18px/1 -apple-system,"PingFang SC",sans-serif;cursor:pointer;white-space:nowrap;transition:background .16s ease,border-color .16s ease}',
+    '.fuji-demo-check:hover{background:rgba(255,255,255,.22)}',
+    '.fuji-demo-check i{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;border:2px solid rgba(255,255,255,.55);font-style:normal;flex:none}',
+    '.fuji-demo-check.on{background:#fff;border-color:#fff;color:#08395c}',
+    '.fuji-demo-check.on i{background:#0877c9;border-color:#0877c9;color:#fff}',
+    '.fuji-demo-count{margin-top:12px;color:rgba(255,255,255,.72);font-size:16px;line-height:1.4}',
     '.fuji-demo-note{margin:20px 0 0;color:rgba(255,255,255,.6);font-size:16px;line-height:1.5}',
     '.fuji-demo-page{position:absolute;right:24px;bottom:30px;z-index:9000;padding:8px 14px;border-radius:999px;background:rgba(8,57,92,.72);color:#fff;font:600 14px/1 -apple-system,sans-serif}'
   ].join('\n');
@@ -102,7 +109,70 @@
     });
   }
 
-  function url(file, params) {
+  // ===== 当前实际杯数（与制作页保持一致）=====
+function currentCups() {
+  try {
+    if (window.fujiPrepView && typeof window.fujiPrepView.cups === 'number') return window.fujiPrepView.cups;
+  } catch (e) {}
+  try {
+    var q = new URLSearchParams(location.search);
+    // 支付页/商品页用 items（订单杯数），制作页用 cups
+    var n = Number(q.get('items'));
+    if (!(n >= 1 && n <= 3)) n = Number(q.get('cups'));
+    if (n >= 1 && n <= 3) return n;
+  } catch (e) {}
+  return 3;
+}
+// ===== 支付方式多选（DEMO 勾选）=====
+var WAY_ORDER = ['vietqr', 'momo', 'cash', 'card'];
+var WAYS_KEY = 'fuji.demo.ways';
+function selectedWays() {
+  var ids = null;
+  try { ids = JSON.parse(sessionStorage.getItem(WAYS_KEY) || 'null'); } catch (e) { ids = null; }
+  if (!Array.isArray(ids) || !ids.length) ids = ['vietqr'];   // 全不勾 → 默认 VQR
+  return WAY_ORDER.filter(function (id) { return ids.indexOf(id) >= 0; });
+}
+function saveWays(ids) {
+  try { sessionStorage.setItem(WAYS_KEY, JSON.stringify(ids)); } catch (e) {}
+}
+function waysSummary() {
+  var n = selectedWays().length;
+  return '已选 ' + n + ' 种 · 支付页显示 ' + n + ' 个按钮';
+}
+// 勾选变化 → 应用到支付页
+function applyWays() {
+  var ids = selectedWays();
+  var view = window.fujiCheckoutView;
+  if (view && typeof view.setWays === 'function') { view.setWays(ids); return; }
+  // 不在支付页：带参跳过去
+  location.href = url('checkout-ratio-40-60.html', { methods: ids.length, ways: ids.join(','), state: 'confirm' });
+}
+// 勾选切换
+function toggleWay(id) {
+  var ids = selectedWays().slice();
+  var i = ids.indexOf(id);
+  if (i >= 0) ids.splice(i, 1); else ids.push(id);
+  if (!ids.length) ids = ['vietqr'];        // 全不勾 → 默认 VQR
+  ids = WAY_ORDER.filter(function (x) { return ids.indexOf(x) >= 0; });  // 固定顺序
+  saveWays(ids);
+  refreshChecks();
+  applyWays();
+}
+// 刷新勾选态与计数文案
+function refreshChecks() {
+  var ids = selectedWays();
+  Array.prototype.forEach.call(document.querySelectorAll('[data-fuji-demo-way]'), function (b) {
+    var on = ids.indexOf(b.getAttribute('data-fuji-demo-way')) >= 0;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    var box = b.querySelector('i');
+    if (box) box.textContent = on ? '✓' : '';
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-fuji-demo-count]'), function (el) {
+    el.textContent = waysSummary();
+  });
+}
+function url(file, params) {
     var u = new URL(file, location.href);
     var lang = QS.get('lang');
     u.searchParams.set('embed', '1');
@@ -121,7 +191,11 @@
       ok = window.fujiCheckoutView.setState(item.v) !== false;
     } else if (item.act === 'payResult' && window.fujiCheckoutView && window.fujiCheckoutView.setPayResult) {
       window.fujiCheckoutView.setPayResult(item.v); ok = true;
-    } else if (item.act === 'lang' && window.FujiI18n && window.FujiI18n.setLang) {
+    } else if (item.act === 'takeCup' && window.fujiPrepView && window.fujiPrepView.taken) {
+// taken() 返回 false 表示当前不是「待取走」状态，此时不应再跳转
+window.fujiPrepView.taken();
+ok = true;
+} else if (item.act === 'lang' && window.FujiI18n && window.FujiI18n.setLang) {
       window.FujiI18n.setLang(item.v); return true;
     }
     return ok;
@@ -197,12 +271,29 @@
       GROUPS.map(function (g) {
         return '<div class="fuji-demo-group"><p class="fuji-demo-label">' + g.label + '</p><div class="fuji-demo-row">' +
           g.items.map(function (it) {
+            if (g.kind === 'cups') {
+              var cur = currentCups();
+              var isCur = it.n === cur;
+              var qc = new URLSearchParams();
+              qc.set('cups', String(it.n)); qc.set('state', 'make1');
+              return '<button class="fuji-demo-chip' + (isCur ? ' is-cur' : '') + '" type="button" data-fuji-demo-go="' + it.go + '" data-fuji-demo-params="' + qc.toString() + '">' + it.t + (isCur ? ' · 当前' : '') + '</button>';
+            }
+            if (g.kind === 'stage') {
+              var cups = currentCups();
+              var q2 = new URLSearchParams();
+              Object.keys(it.p || {}).forEach(function (k) { q2.set(k, k === 'cups' ? String(cups) : it.p[k]); });
+              return '<button class="fuji-demo-chip" type="button" data-fuji-demo-go="' + it.go + '" data-fuji-demo-params="' + q2.toString() + '">' + it.t + '</button>';
+            }
+            if (g.kind === 'ways') {
+              var on = selectedWays().indexOf(it.id) >= 0;
+              return '<button class="fuji-demo-check' + (on ? ' on' : '') + '" type="button" data-fuji-demo-way="' + it.id + '" aria-pressed="' + (on ? 'true' : 'false') + '"><i>' + (on ? '✓' : '') + '</i>' + it.t + '</button>';
+            }
             if (it.act) return '<button class="fuji-demo-chip" type="button" data-fuji-demo-act="' + it.act + '" data-fuji-demo-v="' + it.v + '">' + it.t + '</button>';
             var q = new URLSearchParams();
             Object.keys(it.p || {}).forEach(function (k) { q.set(k, it.p[k]); });
             return '<button class="fuji-demo-chip" type="button" data-fuji-demo-go="' + it.go + '"' +
               (Object.keys(it.p || {}).length ? ' data-fuji-demo-params="' + q.toString() + '"' : '') + '>' + it.t + '</button>';
-          }).join('') + '</div></div>';
+          }).join('') + '</div>' + (g.kind === 'ways' ? '<p class="fuji-demo-count" data-fuji-demo-count>' + waysSummary() + '</p>' : '') + '</div>';
       }).join('') +
       '<p class="fuji-demo-note">链路：欢迎页 → 商品页 → 支付页 → 制作页。点击任意项直达对应页面与状态；故障页不在主链路内，由 DEMO 直达。</p></div>';
 
@@ -226,7 +317,9 @@
       if (e.target.closest('[data-fuji-demo-close]')) { close(); return; }
       var act = e.target.closest('[data-fuji-demo-act]');
       if (act) { close(); activate({ act: act.getAttribute('data-fuji-demo-act'), v: act.getAttribute('data-fuji-demo-v') }); return; }
-      var go = e.target.closest('[data-fuji-demo-go]');
+      var way = e.target.closest('[data-fuji-demo-way]');
+if (way) { toggleWay(way.getAttribute('data-fuji-demo-way')); return; }
+var go = e.target.closest('[data-fuji-demo-go]');
       if (go) {
         close();
         var raw = go.getAttribute('data-fuji-demo-params') || '';

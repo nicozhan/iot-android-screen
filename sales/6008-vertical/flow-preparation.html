@@ -104,7 +104,12 @@
 .prep-main{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;padding:14px 48px 24px}
 .title-block{text-align:center;flex:none}
 .eyebrow{margin:0 0 8px;color:#0877c9;font-size:17px;font-weight:900;letter-spacing:.24em}
+/* 待取杯：上下文案闪动提示 */
+@keyframes pickupBlink{0%,100%{opacity:1}50%{opacity:.32}}
+@keyframes pickupCuePulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.045)}}
 .eyebrow.is-pickup{color:#e07b12}
+.eyebrow.is-pickup,.page-title.is-pickup,.page-subtitle.is-pickup{animation:pickupBlink 1.05s ease-in-out infinite}
+.pickup-cue{animation:pickupCuePulse 1.05s ease-in-out infinite}
 .page-title{margin:0;font-size:56px;line-height:1.16;font-weight:800;letter-spacing:.005em;white-space:nowrap}
 html[lang="en"] .page-title{font-size:44px}
 .page-title.is-pickup{color:#d9730a}
@@ -569,10 +574,55 @@ html[lang="en"] .page-title{font-size:44px}
     } catch (error) { console.warn(error); }
   }
 
+  // ===== 进度推进引擎：进度条 0→100 用 5 秒，跑完自动进入待取走 =====
+  const MAKE_MS = 5000;          // 一杯制作时长（demo 5 秒）
+  const makeTimers = { raf: 0, tick: 0 };
+  let livePercent = 0;            // 当前杯实时进度
+  function clearMakeTimers() {
+    if (makeTimers.raf) { cancelAnimationFrame(makeTimers.raf); makeTimers.raf = 0; }
+    if (makeTimers.tick) { clearInterval(makeTimers.tick); makeTimers.tick = 0; }
+  }
+  // 实时刷新当前杯进度条与百分比
+  function setLivePercent(p) {
+    livePercent = Math.max(0, Math.min(100, p));
+    const fill = document.querySelector('.cup-card.current .progress-fill');
+    const pct = document.querySelector('.cup-card.current .cup-percent');
+    if (fill) fill.style.width = livePercent.toFixed(1) + '%';
+    if (pct) pct.textContent = Math.round(livePercent) + '%';
+  }
+  // 开始制作当前杯：0 → 100 / 5 秒，到 100% 自动进入待取走
+  function startMaking() {
+    clearMakeTimers();
+    const step = steps[stepIndex];
+    if (!step || step.phase !== MAKING) return;
+    render();
+    setLivePercent(0);
+    const t0 = performance.now();
+    const dur = MAKE_MS;
+    const loop = function (now) {
+      const p = Math.min(100, ((now - t0) / dur) * 100);
+      setLivePercent(p);
+      if (p >= 100) { clearMakeTimers(); advanceToReady(); return; }
+      makeTimers.raf = requestAnimationFrame(loop);
+    };
+    makeTimers.raf = requestAnimationFrame(loop);
+  }
+  // 制作完成 → 自动进入「待取走」
+  function advanceToReady() {
+    const step = steps[stepIndex];
+    if (!step || step.phase !== MAKING) return;
+    const idx = steps.findIndex(s => s.key === ('ready' + (step.cup + 1)));
+    if (idx < 0) return;
+    stepIndex = idx;
+    render();
+  }
   function showStep(index) {
     if (index < 0 || index >= steps.length) return false;
+    clearMakeTimers();
     stepIndex = index;
     render();
+    const st = steps[stepIndex];
+    if (st.phase === MAKING) startMaking();   // 进入制作态 → 自动跑进度
     return true;
   }
   function show(key) {
@@ -584,24 +634,38 @@ html[lang="en"] .page-title{font-size:44px}
     document.querySelector('.order-reference span').textContent = L.orderRef;
     document.querySelector('.order-progress-top span').textContent = L.orderProgress;
     steps = buildSteps();
-    stepIndex = Math.min(stepIndex, steps.length - 1);
+    // 杯数变化后按当前杯序重新对齐 stepIndex，避免索引与杯序脱节
+    const curStep = steps[stepIndex];
+    const curCup = curStep ? curStep.cup : 0;
+    const curPhase = curStep ? curStep.phase : MAKING;
+    const sameCup = steps.findIndex(x => x.cup === curCup && x.phase === curPhase);
+    stepIndex = sameCup >= 0 ? sameCup : Math.min(curCup * 2, steps.length - 1);
     render();
+    if (steps[stepIndex].phase === MAKING) startMaking();
     showToast(L.toastCups(cupCount));
   }
 
   function simulateTaken() {
     const step = steps[stepIndex];
-    if (step.phase !== READY) {
+    if (!step || step.phase !== READY) {
       showToast(L.toastNotReady);
       return false;
     }
-    if (stepIndex < steps.length - 1) {
-      const next = steps[stepIndex + 1];
-      showStep(stepIndex + 1);
-      showToast(L.toastTaken(step.cup + 1, next.cup + 1));
-    } else {
-      showToast(L.toastDone);setTimeout(function(){location.href='welcome-horizontal-1-row.html?embed=1';},1500);
+    // 按「杯序」判断是否还有下一杯，不依赖 steps 索引连续性
+    const nextCup = step.cup + 1;               // 下一杯序号（0 起）
+    if (nextCup < cupCount) {
+      const idx = steps.findIndex(x => x.key === ('make' + (nextCup + 1)));
+      if (idx >= 0) {
+        stepIndex = idx;
+        render();
+        showToast(L.toastTaken(step.cup + 1, nextCup + 1));
+        startMaking();             // 自动开始制作下一杯
+        return true;
+      }
     }
+    showToast(L.toastDone);
+    clearMakeTimers();
+    setTimeout(function(){location.href='welcome-horizontal-1-row.html?embed=1';},1500);
     return true;
   }
 
@@ -637,6 +701,7 @@ html[lang="en"] .page-title{font-size:44px}
   steps = buildSteps();
   stepIndex = Math.max(0, steps.findIndex(s => s.key === requested));
   render();
+  if (steps[stepIndex].phase === MAKING) startMaking();
   if (params.get('debug') === '1') {
     debugDock.classList.add('is-open');
     debugTrigger.setAttribute('aria-expanded', 'true');
