@@ -1,0 +1,227 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>支付页帮助入口 · 双方案预览</title><style>
+.stage{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:0 0;overflow:hidden;
+      background:var(--bg);color:var(--text);border-radius:0;
+      font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","PingFang SC",sans-serif;
+      -webkit-font-smoothing:antialiased;user-select:none}
+.status-bar{flex:none;height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 32px;
+      border-bottom:1px solid #dae5ee;background:#e9eff5;color:#4a6478;font-size:18px}
+.status-left{display:flex;gap:26px}
+.status-right{display:flex;align-items:center;gap:18px}
+.main{flex:1;min-height:0;display:flex;flex-direction:column;padding:22px 34px 30px}
+.goods-zone{flex:none;min-height:0;display:flex;flex-direction:column}
+.zone-label{font:800 34px/1.2 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+      color:#0a3556;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between}
+.zone-right{display:flex;align-items:center;gap:20px}
+.back-trigger{height:40px;padding:0 18px;border:1px solid #cfe0ee;border-radius:999px;background:#fff;color:#0877c9;
+      font:800 20px/1 -apple-system,"PingFang SC",sans-serif;cursor:pointer;white-space:nowrap}
+.back-trigger:hover{background:#eef7fd;border-color:#8fc4e8}
+.help-trigger{height:40px;padding:0 18px;border:1px solid #cfe0ee;border-radius:999px;background:#fff;color:#0877c9;
+  font:800 18px/1 -apple-system,"PingFang SC",sans-serif;cursor:pointer}
+.help-trigger:hover{background:#eef7fd;border-color:#8fc4e8}
+.goods-card{flex:none;display:flex;align-items:center;justify-content:space-between;gap:36px;padding:24px 32px;
+      border:1px solid #e3ebf0;border-radius:28px;background:#fff;box-shadow:0 8px 24px rgba(33,73,101,.06)}
+.goods-total{display:flex;flex-direction:column;gap:8px}
+.goods-total .label{font-size:20px;color:#7c93a5;font-weight:600}
+.goods-total strong{font-size:96px;font-weight:800;line-height:1;color:#075b9e;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.goods-total .count{font-size:20px;color:#7c93a5;font-weight:600}
+.goods-total strong,.order-total strong,strong.total{font-size:84px}
+.goods-total strong");if(e)e.innerHTML=Number(a).toLocaleString('en-US')+'<small class="money-unit">VND</small>';}if(n){document.querySelectorAll(".goods-total .count,.goods-zone .zone-label small").forEach(function(e){e.textContent="共 "+n+" 件商品";}
+.money-unit{font-size:.36em;font-weight:700;margin-left:8px;letter-spacing:0;vertical-align:baseline}
+.qr-modal{position:absolute;left:50%;top:50%;width:780px;transform:translate(-50%,-46%) scale(.96);background:#fff;border-radius:36px;box-shadow:0 28px 80px rgba(4,26,42,.42);color:#102d43;z-index:210;padding:28px 40px 30px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;display:flex;flex-direction:column;overflow:hidden}
+.qr-modal.open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+.qr-modal-scrim{position:absolute;inset:0;background:rgba(6,28,45,.52);opacity:0;pointer-events:none;transition:opacity .25s;z-index:200}
+.help-modal{width:880px;padding:34px 40px 32px;border-radius:36px}
+.help-modal .help-head{display:flex;align-items:flex-start;gap:20px;flex:none;padding-bottom:26px;border-bottom:1px solid #e6eef5}
+.help-modal .help-icon{display:flex;flex:0 0 auto;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;
+  background:#eaf4fb;color:#0877c9;font-size:38px;font-weight:800;line-height:1}
+.help-modal .help-heading{flex:1;min-width:0;padding-top:2px}
+.help-modal .help-heading h2{margin:0;font:800 40px/1.2 -apple-system,"PingFang SC",sans-serif;color:#102d43}
+.help-modal .help-heading p{margin:10px 0 0;color:#6c7e8c;font-size:22px;line-height:1.5;font-weight:600}
+.help-modal .help-close{flex:0 0 auto;width:60px;height:60px;border:0;border-radius:50%;background:#eff4f8;color:#4a6478;
+  font-size:26px;cursor:pointer}
+.help-modal .help-close:hover{background:#e2ebf2}
+.help-modal .help-body{display:flex;flex-direction:column;gap:22px;flex:1;min-height:0;padding-top:26px}
+.help-modal .help-scan{display:flex;align-items:center;gap:28px;flex:none;padding:22px 28px;border-radius:24px;background:#f4f9fc}
+.help-modal .help-qr{display:grid;place-items:center;width:200px;height:200px;flex:none;padding:10px;border-radius:16px;background:#fff}
+.help-modal .help-qr canvas,.help-modal .help-qr img{display:block;width:100%!important;height:100%!important}
+.help-modal .help-scan-text{margin:0;color:#5a7083;font-size:23px;font-weight:700;line-height:1.6}
+.help-modal .help-facts{display:flex;flex-direction:column;gap:14px;flex:none}
+.help-modal .help-fact{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:88px;padding:16px 24px;
+  border-radius:20px;background:#f5f9fc}
+.help-modal .help-fact span{color:#728799;font-size:26px;font-weight:700;letter-spacing:.04em}
+.help-modal .help-fact strong{color:#0a3556;font-size:32px;font-weight:800;font-variant-numeric:tabular-nums;word-break:break-all}
+.help-modal .help-note{margin:0;padding:18px 22px;border-radius:18px;background:#eff6fb;color:#4a6478;font-size:21px;line-height:1.55;font-weight:600}
+.help-modal .help-actions{display:flex;justify-content:center;flex:none}
+.help-modal .help-done{width:640px;height:100px;border:0;border-radius:999px;background:#0877c9;color:#fff;
+  font:800 32px/1 -apple-system,"PingFang SC",sans-serif;cursor:pointer}
+.help-modal .help-done:hover{background:#075b9e}
+
+/* ===== 预览专用 ===== */
+body{margin:0;background:#eef3f7;font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:24px}
+.wrap{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.panel{background:#fff;border-radius:16px;padding:16px 16px 0;box-shadow:0 6px 22px rgba(16,45,67,.08);width:1112px}
+.panel h3{margin:0 0 4px;font-size:17px;color:#0a3556}
+.panel p{margin:0 0 12px;font-size:13px;color:#6c7e8c}
+.badge{display:inline-block;padding:3px 10px;border-radius:6px;background:#e8f4fd;color:#075b9e;font-size:12px;font-weight:700;margin-bottom:8px}
+.phone{position:relative;width:1080px;height:1920px;overflow:hidden;border-radius:0 0 12px 12px;background:#f2f6f9;transform-origin:0 0}
+.stage{position:relative;width:1080px;height:1920px;transform-origin:0 0}
+.main{flex:1;min-height:0;display:flex;flex-direction:column;padding:22px 34px 30px}
+.goods-card{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:22px 26px;border:1px solid #e2ebf2;border-radius:26px;background:#fff;box-shadow:0 12px 34px rgba(33,73,101,.08)}
+.goods-total{display:flex;flex-direction:column;gap:4px}
+.goods-total strong{font-size:44px;font-weight:800;color:#0a3556;line-height:1.1}
+.goods-total .label{font-size:20px;color:#7c93a5;font-weight:700}
+.goods-total .count{font-size:20px;color:#7c93a5}
+.goods-right{display:flex;flex-direction:column;align-items:flex-end;gap:10px;font-size:20px;color:#7c93a5}
+.goods-thumbs{display:flex;gap:10px}
+.ph{width:74px;height:74px;border-radius:12px;background:linear-gradient(140deg,#dce9f2,#c6dae8)}
+.money-unit{font-size:.36em;font-weight:700;margin-left:8px}
+.zone-left{display:inline-flex;align-items:center;gap:22px;flex:none}
+.chev{width:22px;height:22px;flex:none;margin-right:5px;stroke-width:2.8}
+[data-variant="v1"] .back-trigger{display:inline-flex;align-items:center;height:44px;font-size:20px}
+[data-variant="v1"] .help-trigger{flex:0 0 auto;white-space:nowrap;display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 17px 0 13px;font-size:20px}
+[data-variant="v1"] .help-trigger .help-q{width:27px;height:27px;flex:none;margin-left:-1px}
+/* 方案一：文字胶囊 */
+.v1 .zone-label{gap:24px}
+/* 方案二：图标圆钮 */
+[data-variant="v2"] .zone-left{gap:20px}
+[data-variant="v2"] .help-icon-btn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;border:1px solid #cfe0ee;border-radius:50%;background:#fff;color:#0877c9;cursor:pointer;padding:0}
+[data-variant="v2"] .help-icon-btn svg{width:24px;height:24px}
+[data-variant="v2"] .help-icon-btn:hover{background:#eef7fd;border-color:#8fc4e8}
+/* 弹窗开关（预览用） */
+.qr-modal-scrim{position:absolute;inset:0;background:rgba(6,28,45,.42);opacity:0;pointer-events:none;transition:opacity .2s ease;z-index:200}
+.qr-modal-scrim.show{opacity:1;pointer-events:auto}
+.qr-modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-46%) scale(.96);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;z-index:210}
+.qr-modal.open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+
+</style></head><body>
+<div class="wrap">
+
+<div class="panel" data-variant="v1">
+  <span class="badge">方案一</span>
+  <h3>文字胶囊「帮助」· 24px 间距</h3>
+  <p>与右侧「返回商品 ›」风格统一，一眼可读；工具感弱一些。</p>
+  <div class="phone">
+    <div class="stage">
+      <section class="status-bar">
+        <div class="status-left"><span>设备编号：fuji12345678</span><span>客服热线：800-1234-5678</span></div>
+        <div class="status-right"><time class="clock">23:42</time><span class="signal">▂▄▆</span></div>
+      </section>
+      <section class="main">
+        <section class="goods-zone">
+          <div class="zone-label"><span class="zone-left"><button class="back-trigger" id="backToProducts" type="button" aria-label="返回商品选择"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>返回</button><span>订单信息</span></span><span class="zone-right"><small>已选 3 件商品</small><button class="help-trigger" type="button" aria-label="帮助"><svg class="help-q" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.7 9.4a2.4 2.4 0 1 1 3.3 2.1c-.7.4-1 .9-1 1.6v.4"/><path d="M12 17h.01"/></svg>帮助</button></span></div>
+        <div class="goods-card">
+          <div class="goods-total"><span class="label">订单总金额</span><strong>150,000<small class="money-unit">VND</small></strong><span class="count">共 3 件商品</span></div>
+          <div class="goods-right"><span class="cap">商品清单</span>
+            <div class="goods-thumbs"><div class="ph"></div><div class="ph"></div><div class="ph"></div></div>
+          </div>
+        </div>
+      
+        </section>
+      </section>
+      
+<div class="qr-modal-scrim" id="helpScrim"></div>
+<section class="qr-modal help-modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+<div class="help-head">
+<span class="help-icon" aria-hidden="true">?</span>
+<div class="help-heading">
+<h2 id="helpTitle">需要帮助？</h2>
+<p id="helpSubtitle">把订单号或机器 ID 告诉工作人员，我们能立刻查到这一单。</p>
+</div>
+<button class="help-close" id="helpClose" type="button" aria-label="关闭帮助">✕</button>
+</div>
+<div class="help-body">
+<div class="help-scan">
+<div class="help-qr" id="helpQr" role="img" aria-label="客服二维码，含订单号与机器 ID"></div>
+<p class="help-scan-text">手机扫码<br>自动带出本单信息</p>
+</div>
+<div class="help-facts">
+<div class="help-fact"><span>订单号</span><strong id="helpOrder">FUJI-20261212-193045</strong></div>
+<div class="help-fact"><span>机器 ID</span><strong id="helpMachine">fuji12345678</strong></div>
+<div class="help-fact"><span>时间</span><strong id="helpTime">2026-12-12 19:30:45</strong></div>
+<div class="help-fact"><span>联系电话</span><strong id="helpPhone">800-1234-5678</strong></div>
+<div class="help-fact"><span>邮箱</span><strong id="helpEmail">service@fuji.example.com</strong></div>
+</div>
+<p class="help-note">二维码只包含本次订单号与机器 ID，不含支付信息。请勿在电话中提供银行卡号或验证码。</p>
+<div class="help-actions"><button class="help-done" id="helpDone" type="button">我知道了</button></div>
+</div>
+</section>
+
+    </div>
+  </div>
+</div>
+
+
+<div class="panel" data-variant="v2">
+  <span class="badge">方案二</span>
+  <h3>问号图标圆钮 · 20px 间距</h3>
+  <p>更紧凑、语义是「工具入口」；需要用户识别图标。</p>
+  <div class="phone">
+    <div class="stage">
+      <section class="status-bar">
+        <div class="status-left"><span>设备编号：fuji12345678</span><span>客服热线：800-1234-5678</span></div>
+        <div class="status-right"><time class="clock">23:42</time><span class="signal">▂▄▆</span></div>
+      </section>
+      <section class="main">
+        <section class="goods-zone">
+          <div class="zone-label"><span class="zone-left"><button class="back-trigger" id="backToProducts" type="button" aria-label="返回商品选择"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>返回</button><span>订单信息</span></span><span class="zone-right"><small>已选 3 件商品</small><button class="help-icon-btn" type="button" aria-label="帮助"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.2c-.7.4-1 .9-1 1.6v.4"/><path d="M12 17h.01"/></svg></button></span></div>
+        <div class="goods-card">
+          <div class="goods-total"><span class="label">订单总金额</span><strong>150,000<small class="money-unit">VND</small></strong><span class="count">共 3 件商品</span></div>
+          <div class="goods-right"><span class="cap">商品清单</span>
+            <div class="goods-thumbs"><div class="ph"></div><div class="ph"></div><div class="ph"></div></div>
+          </div>
+        </div>
+      
+        </section>
+      </section>
+      
+<div class="qr-modal-scrim" id="helpScrim"></div>
+<section class="qr-modal help-modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+<div class="help-head">
+<span class="help-icon" aria-hidden="true">?</span>
+<div class="help-heading">
+<h2 id="helpTitle">需要帮助？</h2>
+<p id="helpSubtitle">把订单号或机器 ID 告诉工作人员，我们能立刻查到这一单。</p>
+</div>
+<button class="help-close" id="helpClose" type="button" aria-label="关闭帮助">✕</button>
+</div>
+<div class="help-body">
+<div class="help-scan">
+<div class="help-qr" id="helpQr" role="img" aria-label="客服二维码，含订单号与机器 ID"></div>
+<p class="help-scan-text">手机扫码<br>自动带出本单信息</p>
+</div>
+<div class="help-facts">
+<div class="help-fact"><span>订单号</span><strong id="helpOrder">FUJI-20261212-193045</strong></div>
+<div class="help-fact"><span>机器 ID</span><strong id="helpMachine">fuji12345678</strong></div>
+<div class="help-fact"><span>时间</span><strong id="helpTime">2026-12-12 19:30:45</strong></div>
+<div class="help-fact"><span>联系电话</span><strong id="helpPhone">800-1234-5678</strong></div>
+<div class="help-fact"><span>邮箱</span><strong id="helpEmail">service@fuji.example.com</strong></div>
+</div>
+<p class="help-note">二维码只包含本次订单号与机器 ID，不含支付信息。请勿在电话中提供银行卡号或验证码。</p>
+<div class="help-actions"><button class="help-done" id="helpDone" type="button">我知道了</button></div>
+</div>
+</section>
+
+    </div>
+  </div>
+</div>
+
+</div>
+<script>
+document.querySelectorAll('.panel').forEach(panel=>{
+  const scrim=panel.querySelector('.qr-modal-scrim');
+  const modal=panel.querySelector('.help-modal');
+  const close=()=>{scrim.classList.remove('show');modal.classList.remove('open');};
+  panel.querySelectorAll('.help-trigger,.help-icon-btn').forEach(b=>b.addEventListener('click',()=>{
+    scrim.classList.add('show');modal.classList.add('open');}));
+  panel.querySelector('.help-close').addEventListener('click',close);
+  panel.querySelector('.help-done').addEventListener('click',close);
+  scrim.addEventListener('click',close);
+  // 画占位二维码
+  const c=panel.querySelector('#helpQr');
+  if(c){ c.innerHTML='<canvas width="200" height="200"></canvas>';
+    const x=c.querySelector('canvas').getContext('2d');
+    x.fillStyle='#fff';x.fillRect(0,0,200,200);x.fillStyle='#102d43';
+    for(let i=0;i<25;i++)for(let j=0;j<25;j++)if(((i*7+j*11+i*j)%9)<4)x.fillRect(i*8+8,j*8+8,8,8); }
+});
+</script></body></html>
