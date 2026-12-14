@@ -46,6 +46,12 @@
       { t: '已投入现金', go: F.products, p: { cart: 1, cash: 50000 } },
       { t: '现金为 0', go: F.products, p: { cart: 1, cash: 0 } }
     ]},
+    { label: '购物车 · 二次配置页（点商品看效果）', items: [
+      { t: '冰摩卡 · 中间弹出', act: 'cfgDemo', v: '4' },
+      { t: '浓缩咖啡 · 中间弹出', act: 'cfgDemo', v: '5' },
+      { t: '冰馥芮白 · 中间弹出', act: 'cfgDemo', v: '6' },
+      { t: '冰美式 · 底部抽屉', act: 'cfgDemo', v: '1' }
+    ]},
     { label: '制作页 · 杯数', kind: 'cups', items: [
       { t: '1 杯', n: 1, go: F.make, p: { cups: 1, state: 'make1' } },
       { t: '2 杯', n: 2, go: F.make, p: { cups: 2, state: 'make1' } },
@@ -197,6 +203,9 @@ window.fujiPrepView.taken();
 ok = true;
 } else if (item.act === 'lang' && window.FujiI18n && window.FujiI18n.setLang) {
       window.FujiI18n.setLang(item.v); return true;
+    } else if (item.act === 'cfgDemo' && window.openConfig) {
+      // 原地打开指定商品的配置页：4/5/6 居中，其余底部
+      window.openConfig(Number(item.v)); return true;
     }
     return ok;
   }
@@ -237,7 +246,7 @@ ok = true;
       if (same) {
         var raw = b.getAttribute('data-fuji-demo-params') || '';
         var p = new URLSearchParams(raw);
-        ['methods', 'state', 'cups', 'cart', 'page', 'lang'].forEach(function (k) {
+        ['methods', 'state', 'cups', 'cart', 'page', 'lang', 'cfg'].forEach(function (k) {
           if (p.has(k) && QS.get(k) !== p.get(k)) same = false;
         });
       }
@@ -295,7 +304,7 @@ ok = true;
               (Object.keys(it.p || {}).length ? ' data-fuji-demo-params="' + q.toString() + '"' : '') + '>' + it.t + '</button>';
           }).join('') + '</div>' + (g.kind === 'ways' ? '<p class="fuji-demo-count" data-fuji-demo-count>' + waysSummary() + '</p>' : '') + '</div>';
       }).join('') +
-      '<p class="fuji-demo-note">链路：欢迎页 → 商品页 → 支付页 → 制作页。点击任意项直达对应页面与状态；故障页不在主链路内，由 DEMO 直达。</p></div>';
+      '<p class="fuji-demo-note">链路：欢迎页 → 商品页 → 支付页 → 制作页。二次配置页：点冰摩卡/浓缩咖啡/冰馥芮白从屏幕中间弹出，其余商品从底部抽屉弹出，同页即可对比，无需跳转。</p></div>';
 
     var tag = document.createElement('div');
     tag.className = 'fuji-demo-page';
