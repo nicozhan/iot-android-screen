@@ -50,12 +50,7 @@
       { t: '冰摩卡 · 中间弹出', act: 'cfgDemo', v: '4' },
       { t: '浓缩咖啡 · 中间弹出', act: 'cfgDemo', v: '5' },
       { t: '冰馥芮白 · 中间弹出', act: 'cfgDemo', v: '6' },
-      { t: '冰美式 · 底部抽屉', act: 'cfgDemo', v: '1' }
-    ]},
-    { label: '购物车 · 弹窗形态', items: [
-      { t: '打开购物车', act: 'cartDemo', v: 'open' },
-      { t: '中间弹窗（默认）', act: 'cartDemo', v: 'center' },
-      { t: '底部抽屉（旧方案）', act: 'cartDemo', v: 'drawer' }
+      { t: '冰美式 · 中间弹出', act: 'cfgDemo', v: '1' }
     ]},
     { label: '制作页 · 杯数', kind: 'cups', items: [
       { t: '1 杯', n: 1, go: F.make, p: { cups: 1, state: 'make1' } },
@@ -209,12 +204,8 @@ ok = true;
 } else if (item.act === 'lang' && window.FujiI18n && window.FujiI18n.setLang) {
       window.FujiI18n.setLang(item.v); return true;
     } else if (item.act === 'cfgDemo' && window.openConfig) {
-      // 原地打开指定商品的配置页：4/5/6 居中，其余底部
+      // 原地打开指定商品的配置页：所有商品统一居中弹出
       window.openConfig(Number(item.v)); return true;
-    } else if (item.act === 'cartDemo' && window.setCartOpen) {
-      // 购物车内容在中间弹窗 / 底部抽屉之间原地切换
-      if (item.v !== 'open') document.documentElement.classList.toggle('cart-center', item.v === 'center');
-      window.setCartOpen(true); return true;
     }
     return ok;
   }
@@ -313,7 +304,7 @@ ok = true;
               (Object.keys(it.p || {}).length ? ' data-fuji-demo-params="' + q.toString() + '"' : '') + '>' + it.t + '</button>';
           }).join('') + '</div>' + (g.kind === 'ways' ? '<p class="fuji-demo-count" data-fuji-demo-count>' + waysSummary() + '</p>' : '') + '</div>';
       }).join('') +
-      '<p class="fuji-demo-note">链路：欢迎页 → 商品页 → 支付页 → 制作页。二次配置页：冰摩卡/浓缩咖啡/冰馥芮白居中弹出，其余底部抽屉。购物车内容同样在屏幕中间弹窗显示；点条目「编辑」预填配置，保存后回到购物车弹窗；可一键切回旧底部抽屉方案。</p></div>';
+      '<p class="fuji-demo-note">链路：欢迎页 → 商品页 → 支付页 → 制作页。所有商品的二次配置页统一居中弹出；购物车内容同样固定居中弹窗显示，点条目「编辑」预填配置，保存后回到购物车弹窗。</p></div>';
 
     var tag = document.createElement('div');
     tag.className = 'fuji-demo-page';

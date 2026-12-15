@@ -201,7 +201,7 @@ html.no-cart .cfg-add{display:none!important}
   border:6px solid #fff;box-shadow:0 14px 28px rgba(8,119,201,.42)}
 .bb2 .bb-cart b{top:-10px;right:-10px}
 
-/* ===== 购物车方案 C：底部抽屉固定 3 个商品位 ===== */
+/* ===== 购物车：固定 3 个商品位（屏幕中间弹窗） ===== */
 .scrim{position:absolute;inset:0;background:rgba(9,32,51,.42);opacity:0;pointer-events:none;transition:opacity .25s;z-index:60}
 .scrim.show{opacity:1;pointer-events:auto}
 .cart-drawer{position:absolute;left:0;right:0;bottom:0;height:920px;background:#fff;border-radius:36px 36px 0 0;
@@ -250,27 +250,27 @@ html.no-cart .cfg-add{display:none!important}
   box-shadow:0 -18px 48px rgba(9,44,72,.3);transform:translateY(105%);transition:transform .36s cubic-bezier(.3,1.1,.5,1);
   z-index:95;display:flex;flex-direction:column;overflow:hidden}
 .cfg-sheet.open{transform:translateY(0)}
-    /* ===== 购物车二次配置页 · 方案二：屏幕中间弹出（保留原底部抽屉方案） ===== */
-    html.cfg-center .cfg-scrim{background:rgba(6,28,45,.56)}
-    html.cfg-center .cfg-sheet{
+    /* ===== 二次配置页：所有商品统一屏幕中间弹出 ===== */
+    .cfg-scrim{background:rgba(6,28,45,.56)}
+    .cfg-sheet{
       left:50%;right:auto;top:50%;bottom:auto;width:920px;
       border-radius:36px;box-shadow:0 36px 90px rgba(4,26,42,.5);
       opacity:0;pointer-events:none;transform:translate(-50%,-44%) scale(.94);
       transition:transform .36s cubic-bezier(.2,1.06,.4,1),opacity .28s ease}
-    html.cfg-center .cfg-sheet.open{
+    .cfg-sheet.open{
       opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
-    html.cfg-center .cfg-rows{height:960px;padding:0 40px}
-    html.cfg-center .cfg-handle{margin-top:20px;margin-bottom:6px}
-    /* 购物车内容同样在屏幕中间弹窗显示；?cart=drawer 保留旧底部抽屉方案 */
-    html.cart-center .scrim{background:rgba(6,28,45,.56)}
-    html.cart-center .cart-drawer{
+    .cfg-rows{height:960px;padding:0 40px}
+    .cfg-handle{margin-top:20px;margin-bottom:6px}
+    /* 购物车内容固定居中弹窗显示 */
+    .scrim{background:rgba(6,28,45,.56)}
+    .cart-drawer{
       left:50%;right:auto;top:50%;bottom:auto;width:920px;height:960px;
       border-radius:36px;box-shadow:0 36px 90px rgba(4,26,42,.5);
       opacity:0;pointer-events:none;transform:translate(-50%,-44%) scale(.94);
       transition:transform .36s cubic-bezier(.2,1.06,.4,1),opacity .28s ease}
-    html.cart-center .cart-drawer.open{
+    .cart-drawer.open{
       opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
-    html.cfg-open.cart-center .cart-drawer.open{transform:translate(-50%,-50%) scale(.96)}
+    html.cfg-open .cart-drawer.open{transform:translate(-50%,-50%) scale(.96)}
     .d-btns{display:flex;align-items:center;gap:10px;flex:none}
     .d-item .d-edit{height:52px;padding:0 18px;border-radius:14px;border:2px solid #cfe0ec;
       background:#fff;color:#0877c9;font:inherit;font-size:18px;font-weight:800;cursor:pointer;
@@ -448,7 +448,7 @@ html.no-cart .cfg-add{display:none!important}
     <button class="bb-cart" id="cartBtn" type="button" aria-label="购物车"><svg viewBox="0 0 24 24"><path d="M3 4h2.2l2.3 12.1a1 1 0 0 0 1 .9h9.3a1 1 0 0 0 1-.8L21 8H6"/><circle cx="9.5" cy="20" r="1.5"/><circle cx="17.5" cy="20" r="1.5"/></svg><b id="cartN" style="display:none">0</b></button>
   </footer>
 
-  <!-- 购物车方案 C：底部抽屉固定 3 个商品位 -->
+  <!-- 购物车：固定 3 个商品位（屏幕中间弹窗） -->
   <div class="scrim" id="scrim"></div>
   <aside class="cart-drawer" id="cartDrawer" aria-label="购物车">
     <div class="d-handle"></div>
@@ -657,8 +657,6 @@ fitStage(); renderCats(); renderGrid(); renderCart();
 const q = new URLSearchParams(location.search);
 const noCart = q.get('cart') === '0';
 document.documentElement.classList.toggle('no-cart', noCart);
-const cartCenter = q.get('cart') !== 'drawer';
-document.documentElement.classList.toggle('cart-center', cartCenter);
 showAd(q.has('ad') ? Number(q.get('ad')) : 0);
 
 // 语言控件：圆形按钮 + 向上弹白卡列表
@@ -813,16 +811,12 @@ if (!noCart && q.has('full')) {
     sheet.classList.remove('open');scrim.classList.remove('show');
     document.documentElement.classList.remove('cfg-open');
   }
-  // 冰摩卡(4)/浓缩咖啡(5)/冰馥芮白(6) → 屏幕中间弹出；其余商品 → 底部抽屉
-  // 购物车条目进入编辑时同样居中弹出，且叠在购物车弹窗之上
-  var CENTER_PIDS=[4,5,6];
+  // 所有商品的二次配置页统一在屏幕中间弹出；编辑模式叠在购物车弹窗之上
   window.openConfig=function(id,opts){
     opts=opts||{};
     current=PRODUCTS.find(function(x){return x.id===id;});
     if(!current)return;
     mode=opts.edit?'edit':'add';editId=opts.edit?id:null;
-    var forceCenter=new URLSearchParams(location.search).get('cfg')==='center';
-    document.documentElement.classList.toggle('cfg-center', forceCenter||CENTER_PIDS.indexOf(id)>=0||mode==='edit');
     cfgImg.src=current.img;cfgName.textContent=current.name;cfgPrice.textContent=yen(current.price);
     qty=mode==='edit'?(cart.get(id)||1):1;
     resetOpts(mode==='edit'?cartCfg.get(id):null);
