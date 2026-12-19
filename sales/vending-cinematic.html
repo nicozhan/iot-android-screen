@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DRINKS VENDING MACHINE — Split-Flap Cinematic</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #101011; color: #d8d8d8; display: flex; flex-direction: column;
+         align-items: center; justify-content: center; gap: 12px; padding: 14px;
+         font: 13px/1.4 -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  canvas { display: block; width: min(100vw - 28px, (100vh - 100px) * 16 / 9); height: auto;
+           aspect-ratio: 16/9; box-shadow: 0 20px 80px rgba(0,0,0,.85), 0 0 0 1px #3a3a3a; }
+  #ui { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; width: min(900px, 96vw); }
+  button { background: #1b1b1d; color: #e6e6e6; border: 1px solid #3a3a3c; border-radius: 6px;
+           padding: 7px 13px; cursor: pointer; font-size: 12px; letter-spacing: .04em; }
+  button:hover { background: #2a2a2d; }
+  button.on { border-color: #D6C34A; color: #D6C34A; }
+  input[type=range] { flex: 1; min-width: 180px; accent-color: #D6C34A; }
+  #time { font-variant-numeric: tabular-nums; color: #9a9a9a; min-width: 90px; text-align: right; }
+  body.export #ui { display: none; }
+  body.export { padding: 0; gap: 0; }
+  body.export canvas { width: 1920px; height: 1080px; box-shadow: none; }
+</style>
+</head>
+<body>
+<canvas id="board" width="1920" height="1080"></canvas>
+<div id="ui">
+  <button id="play">PLAY / PAUSE</button>
+  <button id="restart">RESTART</button>
+  <button id="sound">SOUND: OFF</button>
+  <button id="frame">SAVE FRAME</button>
+  <input id="seek" type="range" min="0" max="10000" step="10" value="0">
+  <span id="time">00:00 / 00:10</span>
+</div>
+<script>
+"use strict";
+/* ==================================================================
+   DATA — 24 beverages, two columns x 12 rows (VendSolution board)
+   ================================================================== */
+const PRODUCTS = [
+  ["01","PEPSI","15.000",        "can",   "#1b4fa0","#d9262c","P"],
+  ["02","COCA-COLA","15.000",    "can",   "#c8102e","#f2f2f2","C"],
+  ["03","SPRITE","15.000",       "can",   "#1f9c3a","#f4e04a","S"],
+  ["04","FANTA ORANGE","15.000", "can",   "#f47b20","#1b62b3","F"],
+  ["05","7UP","15.000",          "can",   "#3fa14a","#d9262c","7"],
+  ["06","RED BULL","17.000",     "can",   "#1c3f78","#c9ced6","RB"],
+  ["07","STING","15.000",        "can",   "#d6001c","#151515","S"],
+  ["08","MIRINDA","15.000",      "can",   "#ff6b00","#2f8f3c","M"],
+  ["09","AQUAFINA","10.000",     "bottle","#9ccbe4","#0054a6","A"],
+  ["10","DASANI","10.000",       "bottle","#dce8f0","#1a5fb4","D"],
+  ["11","POCARI SWEAT","15.000", "bottle","#eef3f7","#1b62b3","P"],
+  ["12","C2 GREEN TEA","15.000", "bottle","#5a9134","#d9d24a","C2"],
+  ["13","OOLONG TEA","15.000",   "bottle","#8a4b1c","#d8b45a","O"],
+  ["14","MATCHA LATTE","20.000", "cup",   "#6f9e3f","#eee8d5","M"],
+  ["15","COFFEE LATTE","22.000", "cup",   "#7b4a2a","#e3c9a3","C"],
+  ["16","BLACK COFFEE","20.000", "cup",   "#3a2418","#8d6a4a","B"],
+  ["17","MILK TEA","20.000",     "cup",   "#c9a06a","#f0e3c8","T"],
+  ["18","TH TRUE MILK","18.000", "bottle","#f2f4f6","#1e63b8","TH"],
+  ["19","YOMILK","18.000",       "bottle","#e88bb0","#ffffff","Y"],
+  ["20","VINAMILK","18.000",     "bottle","#1f5fb0","#ffffff","V"],
+  ["21","TROPICANA","20.000",    "bottle","#f5821f","#3d7b2a","T"],
+  ["22","MINUTE MAID","20.000",  "bottle","#f28c18","#ffffff","M"],
+  ["23","SUNTORY TEA","20.000",  "bottle","#7b8f2e","#e0c068","S"],
+  ["24","REVIVE","17.000",       "bottle","#2a7fc4","#ffffff","R"]
+];
+const COL = (c) => PRODUCTS.slice(c*12, c*12+12);
+const LEFT = COL(0), RIGHT = COL(1);
+
+/* ==================================================================
+   TIMELINE — 10s, sections flip at slightly different speeds
+   0-2s empty board / first flaps | 2-5s left column | 5-8s right column | 8-10s hold
+   ================================================================== */
+const DURATION = 10, FPS = 30;
+const SEC = {
+  banner: { start: 1.10, rowStep: 0.14, charStep: 0.020, dur: 0.50 },
+  left:   { start: 2.00, rowStep: 0.190, charStep: 0.010, dur: 0.40 },
+  right:  { start: 5.00, rowStep: 0.160, charStep: 0.012, dur: 0.46 },
+};
+
+/* ==================================================================
+   LAYOUT (1920 x 1080)
+   ================================================================== */
+const W = 1920, H = 1080;
+const BG = "#292929", WARM = "#F0EDE4", YELLOW = "#D6C34A";
+const MONO = '"Menlo", "DejaVu Sans Mono", "Courier New", monospace';
+const SANS = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+const LEAF = "#151515";
+const COL_X = [36, 980];
+const ROW_Y0 = 372, RH = 51, FH = 40, CW = 26;
+const NO_X = 8, IMG_X = 72, IMG_W = 52, PROD_X = 140, PROD_CH = 20, PRICE_X = 690, PRICE_CH = 6;
+const BANNER_X = 696, BANNER_CW = 44, BANNER_FH = 60, BANNER_CH = 12;
+const BANNER_Y = [160, 228];
+
+const canvas = document.getElementById("board");
+const ctx = canvas.getContext("2d", { alpha: false });
+const q = new URLSearchParams(location.search);
+const isExport = q.has("export");
+if (isExport) document.body.classList.add("export");
+
+/* pre-baked film grain */
+const noise = document.createElement("canvas"); noise.width = noise.height = 256;
+{
+  const nc = noise.getContext("2d"), img = nc.createImageData(256,256);
+  let seed = 17122026; const rnd = () => (seed = (seed*1664525+1013904223)>>>0)/4294967296;
+  for (let i=0;i<img.data.length;i+=4){ const v=110+Math.floor(rnd()*145);
+    img.data[i]=img.data[i+1]=img.data[i+2]=v; img.data[i+3]=255; }
+  nc.putImageData(img,0,0);
+}
+const grain = ctx.createPattern(noise,"repeat");
+
+/* ==================================================================
+   MECHANICAL LEAF ENGINE
+   One rectangular flap rotating around a horizontal hinge.
+   oldDraw/newDraw are functions painting the FULL character or beverage
+   image into (x,y,w,h); the engine clips and scales upper/lower halves.
+   ================================================================== */
+function leafSurface(x, y, w, h, bg) {
+  const mid = y+h/2;
+  ctx.fillStyle = bg || LEAF; ctx.fillRect(x,y,w,h);
+  const sheen = ctx.createLinearGradient(x,y,x,y+h);
+  sheen.addColorStop(0,"rgba(255,255,255,.075)");
+  sheen.addColorStop(.47,"rgba(255,255,255,.018)");
+  sheen.addColorStop(.53,"rgba(0,0,0,.42)");
+  sheen.addColorStop(1,"rgba(0,0,0,.20)");
+  ctx.fillStyle = sheen; ctx.fillRect(x,y,w,h);
+  // physical vertical gaps between flaps + horizontal hinge
+  ctx.fillStyle = "#080808"; ctx.fillRect(x+w-1,y,1,h);
+  ctx.fillStyle = "rgba(255,255,255,.045)"; ctx.fillRect(x,y,1,h);
+  ctx.fillStyle = "rgba(0,0,0,.92)"; ctx.fillRect(x,mid-1,w,2);
+  ctx.fillStyle = "rgba(255,255,255,.06)"; ctx.fillRect(x,mid+1,w,1);
+}
+function leafPart(fn, x, y, w, h, top, bottom, anchor, sy) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x,top,w,bottom-top); ctx.clip();
+  ctx.translate(x,anchor); ctx.scale(1,Math.max(.001,sy)); ctx.translate(-x,-anchor);
+  fn();
+  ctx.restore();
+}
+function leafFx(x, y, w, h, p) {
+  const half=h/2, mid=y+half, k=Math.sin(p*Math.PI);
+  const hs = ctx.createLinearGradient(x, mid-9, x, mid+9);
+  hs.addColorStop(0,"rgba(0,0,0,0)"); hs.addColorStop(.5,`rgba(0,0,0,${.55*k})`); hs.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle = hs; ctx.fillRect(x, mid-9, w, 18);
+  const edge = p < .5 ? mid - (1-2*p)*half : mid + (2*p-1)*half;
+  ctx.fillStyle = `rgba(240,235,220,${.045*k})`;
+  ctx.fillRect(x, edge-3, w, 2); ctx.fillRect(x, edge+2, w, 1);
+  ctx.fillStyle = `rgba(0,0,0,${.30*k})`; ctx.fillRect(x, y, w, h);
+}
+function leaf(x, y, w, h, p, oldDraw, newDraw, opt = {}) {
+  const mid = y+h/2;
+  leafSurface(x,y,w,h,opt.bg);
+  const part=(fn,top,bottom,anchor,sy)=>leafPart(fn,x,y,w,h,top,bottom,anchor,sy);
+  if (p <= 0) part(oldDraw, y, y+h, y, 1);
+  else if (p >= 1) part(newDraw, y, y+h, y, 1);
+  else if (p < .5) {
+    part(oldDraw, y, mid, y, 1-2*p);
+    part(oldDraw, mid, y+h, y, 1);
+  } else {
+    part(newDraw, y, mid, y, 1);
+    part(newDraw, mid, y+h, mid, 2*p-1);
+  }
+  if (p > 0 && p < 1) leafFx(x,y,w,h,p);
+}
+
+/* ==================================================================
+   SCHEME 01 — WHEEL STEPPING (ported from flap-studies.html)
+   Every cell owns a 39-leaf character wheel: it flips leaf by leaf in
+   charset order (blank -> A -> B -> ...) until the target character arrives.
+   Within each cell the order is strict and sequential; sections still
+   overlap in waves because the full board has ~1400 cells.
+   ================================================================== */
+const CHARS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-";
+const wheelSteps = (ch) => { const i=CHARS.indexOf(ch.toUpperCase()); return i<0?0:i; };
+function wheelLeaf(x, y, w, h, p, steps, drawLeaf, opt = {}) {
+  const mid = y+h/2;
+  leafSurface(x,y,w,h,opt.bg);
+  if (steps <= 0 || p <= 0) { drawLeaf(0); return; }
+  if (p >= 1) { drawLeaf(steps); return; }
+  const u = p*steps;                       // continuous wheel position
+  const k = Math.min(steps-1, Math.floor(u));
+  const ph = u-k;                          // progress of ONE physical leaf
+  const fo=()=>drawLeaf(k), fn=()=>drawLeaf(k+1);
+  const part=(f,top,bottom,anchor,sy)=>leafPart(f,x,y,w,h,top,bottom,anchor,sy);
+  if (ph < .5) { part(fo, y, mid, y, 1-2*ph); part(fo, mid, y+h, y, 1); }
+  else { part(fn, y, mid, y, 1); part(fn, mid, y+h, mid, 2*ph-1); }
+  leafFx(x,y,w,h,ph);
+}
+function charFn(ch, color, size, x, y, w, h) {
+  return () => { ctx.font = `${size}px ${MONO}`; ctx.fillStyle = color;
+                 ctx.textAlign = "center"; ctx.textBaseline = "middle";
+                 ctx.fillText(ch, x+w/2, y+h/2+1); };
+}
+function emptyFn() { return () => {}; }
+
+/* ==================================================================
+   BEVERAGE IMAGES — pre-rendered offscreen, recognizable can/bottle/cup
+   ================================================================== */
+const IMG_H = FH;
+const imgCache = new Map();
+function beverageImage(key, spec) {
+  if (imgCache.has(key)) return imgCache.get(key);
+  const c = document.createElement("canvas");
+  c.width = IMG_W; c.height = IMG_H;
+  const g = c.getContext("2d");
+  const [, , , type, c1, c2, mark] = spec;
+  const darken = (hex, f) => {
+    const n = parseInt(hex.slice(1),16);
+    const r = Math.floor(((n>>16)&255)*f), gg = Math.floor(((n>>8)&255)*f), b = Math.floor((n&255)*f);
+    return `rgb(${r},${gg},${b})`;
+  };
+  const W2 = IMG_W, H2 = IMG_H;
+  const body = (x,y,w,h,r) => { g.beginPath(); g.roundRect ? g.roundRect(x,y,w,h,r) : g.rect(x,y,w,h); g.fill(); };
+  // soft drop shadow on the leaf
+  g.fillStyle = "rgba(0,0,0,.45)"; g.beginPath(); g.ellipse(W2/2, H2-3, 13, 3, 0, 0, 7); g.fill();
+
+  if (type === "can") {
+    const x=14, y=5, w=24, h=32;
+    g.fillStyle = c1; body(x,y,w,h,3);
+    const lg = g.createLinearGradient(x,0,x+w,0);
+    lg.addColorStop(0,darken(c1,.55)); lg.addColorStop(.22,c1); lg.addColorStop(.62,darken(c1,1.18)); lg.addColorStop(1,darken(c1,.6));
+    g.fillStyle = lg; body(x,y,w,h,3);
+    g.fillStyle = "#b8bcc2"; g.fillRect(x+2,y,w-4,2);
+    g.fillStyle = darken(c1,.7); g.fillRect(x+2,y+h-2,w-4,2);
+    g.fillStyle = c2; g.fillRect(x, y+13, w, 9);
+    g.fillStyle = "rgba(255,255,255,.85)"; g.fillRect(x+2,y+4,2,h-9);
+  } else if (type === "bottle") {
+    const x=17, w=18;
+    g.fillStyle = c2; body(x+5,2,8,4,1);                         // cap
+    g.fillStyle = c1; body(x+4,6,10,6,1);                          // neck
+    const lg = g.createLinearGradient(x,0,x+w,0);
+    lg.addColorStop(0,darken(c1,.6)); lg.addColorStop(.3,c1); lg.addColorStop(.7,darken(c1,1.15)); lg.addColorStop(1,darken(c1,.65));
+    g.fillStyle = lg; body(x,12,w,26,4);
+    g.fillStyle = c2; g.fillRect(x,20,w,9);                         // label
+    g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(x+2,14,2,22);
+    g.fillStyle = "rgba(255,255,255,.28)"; g.fillRect(x+1,12,1,26);
+  } else { // cup
+    const lg = g.createLinearGradient(14,0,38,0);
+    lg.addColorStop(0,darken(c1,.65)); lg.addColorStop(.45,c1); lg.addColorStop(1,darken(c1,.8));
+    g.fillStyle = lg; g.beginPath(); g.moveTo(16,10); g.lineTo(36,10); g.lineTo(33,37); g.lineTo(19,37); g.closePath(); g.fill();
+    g.fillStyle = "#e8e4da"; body(14,6,24,5,2);                     // lid
+    g.fillStyle = c2; g.fillRect(18,19,16,8);                        // sleeve
+    g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(17,11,2,25);
+  }
+  // tiny brand mark
+  g.fillStyle = type === "can" ? darken(c2,.35) : "#1b1b1b";
+  g.font = `bold ${mark.length>1?7:9}px ${SANS}`;
+  g.textAlign="center"; g.textBaseline="middle";
+  const markY = type==="can" ? 22 : type==="bottle" ? 29 : 27;
+  g.fillStyle = type === "can" ? "#ffffff" : "#242424";
+  g.fillText(mark, W2/2, markY);
+  imgCache.set(key, c);
+  return c;
+}
+function imageFn(img, x, y, w, h) { return () => ctx.drawImage(img, x, y, w, h); }
+
+/* ==================================================================
+   SCENE PAINTING
+   ================================================================== */
+function text(s,x,y,font,color,align="left"){
+  ctx.font=font; ctx.fillStyle=color; ctx.textAlign=align; ctx.textBaseline="middle"; ctx.fillText(s,x,y);
+}
+function drawPlane(x,y,s,color){
+  ctx.save(); ctx.translate(x,y); ctx.scale(s,s); ctx.fillStyle=color; ctx.beginPath();
+  ctx.moveTo(0,-22); ctx.lineTo(3,-7); ctx.lineTo(21,3); ctx.lineTo(21,7); ctx.lineTo(3,3);
+  ctx.lineTo(3,14); ctx.lineTo(9,18); ctx.lineTo(9,21); ctx.lineTo(0,18);
+  ctx.lineTo(-9,21); ctx.lineTo(-9,18); ctx.lineTo(-3,14); ctx.lineTo(-3,3);
+  ctx.lineTo(-21,7); ctx.lineTo(-21,3); ctx.lineTo(-3,-7); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function pepsiLogo(cx,cy,r){
+  ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,r,0,7); ctx.clip();
+  ctx.fillStyle="#e1272b"; ctx.fillRect(cx-r,cy-r,2*r,r);
+  ctx.fillStyle="#1b4fa0"; ctx.fillRect(cx-r,cy,2*r,r);
+  ctx.fillStyle="#f5f5f2";
+  ctx.beginPath(); ctx.moveTo(cx-r,cy-3);
+  ctx.bezierCurveTo(cx-r/2,cy-15,cx+r/2,cy-15,cx+r,cy-3);
+  ctx.lineTo(cx+r,cy+3);
+  ctx.bezierCurveTo(cx+r/2,cy-9,cx-r/2,cy-9,cx-r,cy+3);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle="rgba(255,255,255,.55)"; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,7); ctx.stroke();
+}
+function iceBlock(x,y,s,a){
+  ctx.save(); ctx.globalAlpha=a; ctx.fillStyle="#cfe0e8";
+  ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+s,y-s*.3); ctx.lineTo(x+s*.8,y+s*.7);
+  ctx.lineTo(x+s*.1,y+s); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle="rgba(255,255,255,.6)"; ctx.lineWidth=1; ctx.stroke(); ctx.restore();
+}
+function drawStaticChrome(){
+  ctx.fillStyle=BG; ctx.fillRect(0,0,W,H);
+  // top status bar
+  ctx.fillStyle="#1e1e1e"; ctx.fillRect(0,0,W,60);
+  ctx.fillStyle="rgba(255,255,255,.08)"; ctx.fillRect(0,59,W,1);
+  drawPlane(50,30,.72,YELLOW);
+  text("VendSolution",76,31,`bold 25px ${SANS}`,WARM);
+  text("MACHINE  FUJI12345678",300,31,`18px ${MONO}`,"#b9b6ae");
+  ctx.fillStyle="#4ccb6b"; ctx.beginPath(); ctx.arc(548,30,6,0,7); ctx.fill();
+  text("ONLINE",564,31,`bold 17px ${MONO}`,"#4ccb6b");
+  // signal bars
+  for(let i=0;i<4;i++){ ctx.fillStyle="#d8d5cc"; ctx.fillRect(714+i*5,36-i*3,3,6+i*3); }
+  text("4G",740,31,`17px ${MONO}`,"#b9b6ae");
+  text("DEC 17, 2026",1430,31,`19px ${MONO}`,"#b9b6ae");
+  text("09:15",1735,31,`bold 27px ${MONO}`,YELLOW,"right");
+  // section title
+  drawPlane(60,101,.72,YELLOW);
+  ctx.fillStyle=YELLOW; ctx.fillRect(42,120,48,3);
+  text("DRINKS  VENDING  MACHINE",116,100,`bold 47px ${SANS}`,WARM);
+  ctx.strokeStyle="rgba(255,255,255,.28)"; ctx.lineWidth=1;
+  ctx.strokeRect(1690,76,192,42);
+  text("? HELP ?",1786,98,`19px ${MONO}`,"#c9c6be","center");
+
+  // banner chassis
+  const g = ctx.createLinearGradient(0,148,0,308);
+  g.addColorStop(0,"#3a3a3a"); g.addColorStop(.07,"#151515"); g.addColorStop(.93,"#0d0d0d"); g.addColorStop(1,"#3a3a3a");
+  ctx.fillStyle=g; ctx.fillRect(36,148,1848,160);
+  ctx.strokeStyle="#4a4a4a"; ctx.lineWidth=2; ctx.strokeRect(37,149,1846,158);
+  pepsiLogo(116,228,52);
+  // tilted can + ice at the right of the banner
+  ctx.save(); ctx.translate(1780,226); ctx.rotate(-.32);
+  const cg=ctx.createLinearGradient(-34,0,34,0);
+  cg.addColorStop(0,"#8d9399"); cg.addColorStop(.35,"#e3e6e9"); cg.addColorStop(.6,"#b8bcc0"); cg.addColorStop(1,"#6e7479");
+  ctx.fillStyle=cg; ctx.beginPath(); ctx.roundRect(-34,-58,68,116,14); ctx.fill();
+  ctx.fillStyle="#c7cacd"; ctx.beginPath(); ctx.ellipse(0,-56,34,9,0,0,7); ctx.fill();
+  ctx.restore();
+  pepsiLogo(1772,224,31);
+  iceBlock(1660,268,30,.30); iceBlock(1698,282,22,.22); iceBlock(1636,288,18,.18); iceBlock(1834,286,24,.25);
+
+  // column captions
+  for(const x0 of COL_X){
+    text("NO.",x0+NO_X+10,346,`bold 17px ${MONO}`,YELLOW);
+    text("PRODUCT",x0+PROD_X+10,346,`17px ${MONO}`,WARM);
+    text("PRICE",x0+PRICE_X+10,346,`bold 17px ${MONO}`,YELLOW);
+    ctx.fillStyle="rgba(255,255,255,.13)"; ctx.fillRect(x0,362,900,1);
+  }
+  // footer arrows + page dots
+  ctx.strokeStyle="#5a5a5a"; ctx.lineWidth=2;
+  ctx.strokeRect(60,1002,88,60); ctx.strokeRect(1772,1002,88,60);
+  ctx.lineWidth=3; ctx.strokeStyle="#c9c6be";
+  ctx.beginPath(); ctx.moveTo(112,1018); ctx.lineTo(96,1032); ctx.lineTo(112,1046); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(1808,1018); ctx.lineTo(1824,1032); ctx.lineTo(1808,1046); ctx.stroke();
+  for(let i=0;i<4;i++){ ctx.fillStyle=i===0?YELLOW:"#7a7a78";
+    ctx.beginPath(); ctx.arc(912+i*32,1032,6,0,7); ctx.fill(); }
+}
+function overlay(frameIndex){
+  ctx.save(); ctx.globalAlpha=.038; ctx.globalCompositeOperation="overlay";
+  const ox=(frameIndex*37)%256, oy=(frameIndex*91)%256;
+  ctx.translate(-ox,-oy); ctx.fillStyle=grain; ctx.fillRect(0,0,W+256,H+256); ctx.restore();
+  // soft glass sheen, static
+  const gl=ctx.createLinearGradient(0,0,W,H);
+  gl.addColorStop(0,"rgba(255,255,255,.02)"); gl.addColorStop(.45,"rgba(255,255,255,0)");
+  gl.addColorStop(.58,"rgba(255,255,255,.014)"); gl.addColorStop(1,"rgba(255,255,255,0)");
+  ctx.fillStyle=gl; ctx.fillRect(0,0,W,H);
+  const vg=ctx.createRadialGradient(W/2,H/2,400,W/2,H/2,1250);
+  vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,"rgba(0,0,0,.34)");
+  ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+}
+
+/* row painter: every character and the beverage image are independent leaves */
+function drawRow(spec, x0, rowY, t, sec, rowIndex, colIndex){
+  const [no,name,price] = spec;
+  const y = rowY + (RH-FH)/2;
+  const fields = [
+    { str: no.padEnd(2," ").slice(0,2), x: x0+NO_X, n:2, color:YELLOW, size:32, cw:CW },
+    { str: name.padEnd(PROD_CH," ").slice(0,PROD_CH), x: x0+PROD_X, n:PROD_CH, color:WARM, size:32, cw:CW },
+    { str: price.padEnd(PRICE_CH," ").slice(0,PRICE_CH), x: x0+PRICE_X, n:PRICE_CH, color:YELLOW, size:32, cw:CW },
+  ];
+  // row background groove
+  ctx.fillStyle="rgba(0,0,0,.28)"; ctx.fillRect(x0,rowY,900,RH);
+  ctx.fillStyle="rgba(255,255,255,.045)"; ctx.fillRect(x0,rowY+RH-1,900,1);
+
+  for(const f of fields){
+    for(let k=0;k<f.n;k++){
+      const x=f.x+k*f.cw;
+      // stagger by section, row, character; empty -> character
+      const globalK = (f.x - (x0+NO_X))/CW + k;
+      const delay = sec.start + rowIndex*sec.rowStep + globalK*sec.charStep + colIndex*0.02;
+      const p = Math.max(0,Math.min(1,(t-delay)/sec.dur));
+      const steps = wheelSteps(f.str[k]);
+      wheelLeaf(x,y,f.cw,FH,p,steps,(i)=>charFn(CHARS[i],f.color,f.size,x,y,f.cw,FH)());
+    }
+  }
+  // beverage image: a 3-leaf picture wheel (blank -> faded print -> full product)
+  const ix=x0+IMG_X;
+  const delay = sec.start + rowIndex*sec.rowStep + 2*sec.charStep;
+  const p = Math.max(0,Math.min(1,(t-delay)/(sec.dur+0.06)));
+  const img = beverageImage(spec[0],spec);
+  wheelLeaf(ix,y,IMG_W,FH,p,2,(i)=>{
+    if(i===0) return;
+    ctx.save(); ctx.globalAlpha = i===1 ? .3 : 1;
+    ctx.drawImage(img,ix,y,IMG_W,FH); ctx.restore();
+  });
+}
+
+/* banner: two rows of large flaps */
+function drawBanner(t){
+  const lines=[["REFRESH NOW",WARM],["COLD DRINKS",YELLOW]];
+  for(let r=0;r<2;r++){
+    const [s,color]=lines[r];
+    const str=s.padEnd(BANNER_CH," ").slice(0,BANNER_CH);
+    for(let k=0;k<BANNER_CH;k++){
+      const x=BANNER_X+k*BANNER_CW, y=BANNER_Y[r];
+      const delay=SEC.banner.start+r*SEC.banner.rowStep+k*SEC.banner.charStep;
+      const p=Math.max(0,Math.min(1,(t-delay)/SEC.banner.dur));
+      wheelLeaf(x,y,BANNER_CW,BANNER_FH,p,wheelSteps(str[k]),
+        (i)=>charFn(CHARS[i],color,48,x,y,BANNER_CW,BANNER_FH)(),{bg:"#101010"});
+    }
+  }
+}
+
+/* 0-2s: a few empty leaves wake up mechanically before any content appears */
+const RY = (r) => ROW_Y0 + r*RH + (RH-FH)/2;
+const WARM_CELLS = [
+  [BANNER_X, BANNER_Y[0], BANNER_CW, BANNER_FH, "banner"],
+  [BANNER_X+11*BANNER_CW, BANNER_Y[0], BANNER_CW, BANNER_FH, "banner"],
+  [BANNER_X+2*BANNER_CW, BANNER_Y[1], BANNER_CW, BANNER_FH, "banner"],
+  [BANNER_X+9*BANNER_CW, BANNER_Y[1], BANNER_CW, BANNER_FH, "banner"],
+  [COL_X[0]+NO_X, RY(0), CW, FH, "row"],
+  [COL_X[0]+PROD_X, RY(1), CW, FH, "row"],
+  [COL_X[0]+PRICE_X+5*CW, RY(5), CW, FH, "row"],
+  [COL_X[0]+IMG_X, RY(8), IMG_W, FH, "row"],
+  [COL_X[1]+PRICE_X+5*CW, RY(0), CW, FH, "row"],
+  [COL_X[1]+PROD_X+3*CW, RY(3), CW, FH, "row"],
+  [COL_X[1]+IMG_X, RY(6), IMG_W, FH, "row"],
+  [COL_X[1]+NO_X, RY(10), CW, FH, "row"],
+];
+function drawWarmup(t){
+  if(t>1.35) return;
+  WARM_CELLS.forEach((c,i)=>{
+    const p=Math.max(0,Math.min(1,(t-(0.45+i*0.045))/0.26));
+    if(p>0&&p<1) leaf(c[0],c[1],c[2],c[3],p,emptyFn(),emptyFn(),{bg:c[4]==="banner"?"#101010":LEAF});
+  });
+}
+
+/* ==================================================================
+   FRAME RENDERER — single source of truth for HTML and MP4
+   ================================================================== */
+function drawFrame(t, frameIndex=0){
+  t=Math.max(0,Math.min(DURATION-1e-6,t));
+  drawStaticChrome();
+  drawBanner(t);
+  for(let r=0;r<12;r++){
+    drawRow(LEFT[r],COL_X[0],ROW_Y0+r*RH,t,SEC.left,r,0);
+    drawRow(RIGHT[r],COL_X[1],ROW_Y0+r*RH,t,SEC.right,r,1);
+  }
+  drawWarmup(t);
+  overlay(frameIndex);
+}
+
+/* ==================================================================
+   PLAYBACK + UI
+   ================================================================== */
+let playing=!isExport, startAt=performance.now(), offset=0, raf=null;
+let audioCtx=null, soundOn=false, lastBeat=-1;
+const seek=document.getElementById("seek"), timeLabel=document.getElementById("time");
+function clack(vol=.2){
+  if(!soundOn||!audioCtx)return;
+  const len=Math.floor(audioCtx.sampleRate*.032), buf=audioCtx.createBuffer(1,len,audioCtx.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.exp(-i/(len*.2));
+  const src=audioCtx.createBufferSource(); src.buffer=buf;
+  const bp=audioCtx.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=1800; bp.Q.value=1.3;
+  const g=audioCtx.createGain(); g.gain.value=vol;
+  src.connect(bp).connect(g).connect(audioCtx.destination); src.start();
+}
+function fmt(s){return `00:${String(Math.floor(s)).padStart(2,"0")}`;}
+const currentT=(now)=>Math.min(DURATION,(now-startAt)/1000+offset);
+function loop(now){
+  const t=currentT(now);
+  drawFrame(t,Math.floor(t*FPS));
+  if(t>=1.1&&t<8){ const beat=Math.floor((t-1.1)/.19); if(beat!==lastBeat){lastBeat=beat;clack(.13);} }
+  seek.value=Math.round(t*1000); timeLabel.textContent=`${fmt(t)} / 00:10`;
+  if(t>=DURATION){playing=false;offset=DURATION;return;}
+  raf=requestAnimationFrame(loop);
+}
+function play(){ if(playing)return; if(offset>=DURATION)offset=0;
+  playing=true; startAt=performance.now(); lastBeat=-1; raf=requestAnimationFrame(loop); }
+function pause(){ playing=false; cancelAnimationFrame(raf); offset=currentT(performance.now()); drawFrame(offset,Math.floor(offset*FPS)); }
+function setT(t){ offset=t; startAt=performance.now(); lastBeat=-1; drawFrame(t,Math.floor(t*FPS));
+  seek.value=Math.round(t*1000); timeLabel.textContent=`${fmt(t)} / 00:10`; }
+document.getElementById("play").onclick=()=>playing?pause():play();
+document.getElementById("restart").onclick=()=>{setT(0);play();};
+document.getElementById("sound").onclick=(e)=>{ soundOn=!soundOn;
+  if(soundOn&&!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx&&audioCtx.state==="suspended")audioCtx.resume();
+  e.target.textContent=`SOUND: ${soundOn?"ON":"OFF"}`; e.target.classList.toggle("on",soundOn); };
+document.getElementById("frame").onclick=()=>{ const a=document.createElement("a");
+  a.download=`cinematic-${Math.floor(offset)}s.png`; a.href=canvas.toDataURL("image/png"); a.click(); };
+seek.oninput=()=>{pause();setT(Number(seek.value)/1000);};
+
+window.__renderFrame=(t,fi)=>{drawFrame(t,fi);return canvas.toDataURL("image/jpeg",0.95);};
+window.__meta={W,H,DURATION,FPS,products:PRODUCTS.length,sections:SEC,engine:"WHEEL STEPPING / SCHEME 01"};
+window.__ready=true;
+const _t=Number(q.get("t"));
+const _t0=Number.isFinite(_t)&&_t>0?_t:0;
+drawFrame(_t0,Math.floor(_t0*FPS));
+if(!isExport){raf=requestAnimationFrame(loop);}
+</script>
+</body>
+</html>
