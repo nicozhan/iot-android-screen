@@ -88,7 +88,7 @@
   };
   /* v13 · per-product group overrides. Keyed by product id, then group index.
      Only Caramel Macchiato needs the 4-step sweetness for this visual demo. */
-  var SUGAR_4 = ['No Sugar', 'Light', 'Less Sugar', 'Regular'];
+  var SUGAR_4 = ['k.opt.sugar4.0', 'k.opt.sugar4.1', 'k.opt.sugar4.2', 'k.opt.sugar4.3'];
   var OPT_OVERRIDES = { 'caramel-macchiato': { 1: { grp: 'k.grp.sugar', opts: SUGAR_4 } } };
   function kindOf(id) {
     var p = byId(id);
@@ -160,9 +160,12 @@
     { img: 'assets/img/58cc1a4f9120bc08.jpg' }
   ];
   var LANGS = [
+    { code: 'zh', flag: '🇨🇳', key: 'k.lang.name.zh' },
     { code: 'en', flag: '🇬🇧', key: 'k.lang.name.en' },
-    { code: 'fr', flag: '🇫🇷', key: 'k.lang.name.fr' },
-    { code: 'zh', flag: '🇨🇳', key: 'k.lang.name.zh' }
+    { code: 'ja', flag: '🇯🇵', key: 'k.lang.name.ja' },
+    { code: 'ko', flag: '🇰🇷', key: 'k.lang.name.ko' },
+    { code: 'vi', flag: '🇻🇳', key: 'k.lang.name.vi' },
+    { code: 'th', flag: '🇹🇭', key: 'k.lang.name.th' }
   ];
   var LANGBY = {};
   LANGS.forEach(function (l) { LANGBY[l.code] = l; });
@@ -255,6 +258,22 @@
       e.style.fontSize = REFINE
         ? snapFloor(Math.max(raw, 14)) + 'px'
         : Math.max(base * 0.56, raw).toFixed(1) + 'px';
+    }
+  }
+  /* Product names in the 30-card grid are single-line by default; long
+     CJK / Hangul / Thai names fall back to two compact lines instead of clipping. */
+  function fitG30Name(e) {
+    if (!e) return;
+    e.style.whiteSpace = '';
+    e.style.lineHeight = '';
+    fitText(e);
+    if (e.scrollWidth <= e.clientWidth + 2) return;
+    e.style.whiteSpace = 'normal';
+    e.style.lineHeight = '1.15';
+    var sizes = [18, 16, 14];
+    for (var i = 0; i < sizes.length; i++) {
+      e.style.fontSize = sizes[i] + 'px';
+      if (e.scrollHeight <= 46) return;
     }
   }
   /* One group = one size. Long French labels must not shrink one-by-one:
@@ -641,7 +660,11 @@
        sheet says "Low". The customise panel is now fully schema-driven and
        localised, so just repaint the adaptive labels for the active product. */
     paintOptionLabels();
-    if (GRID30) buildCatTabs();
+    if (GRID30) {
+      buildCatTabs();
+      var g30 = $('k-grid30');
+      if (g30) g30.querySelectorAll('.k-g30-name').forEach(fitG30Name);
+    }
     if (SCREEN === '15-wrong') applyError(state.errorType);
     if (SCREEN === '17-making' && !FREEZE) { buildBrew(); paintBrew(state.brewStage || 0); }
     if (SCREEN === '01-home' || SCREEN === '02-lang') applySlide();
@@ -697,10 +720,13 @@
     box.classList.add('on'); scrim(true);
   }
   function chooseLang(lg) {
-    var fromHome = (SCREEN === '01-home' || SCREEN === '02-lang');
-    state.lang = lg.code; closeOverlays(); save(); applyI18n();
-    toast(tr(fromHome ? 'k.toast.langHome' : 'k.toast.langSet', { L: tr(lg.key) }));
-    if (fromHome) setTimeout(function () { go('04-shopping'); }, 620);
+    /* Refresh the current screen in the chosen language; keep all other
+       query parameters intact and drop any previous lang parameter. */
+    state.lang = lg.code; closeOverlays(); save();
+    var q = [];
+    QS.forEach(function (v, k) { if (k !== 'lang') q.push(k + '=' + encodeURIComponent(v)); });
+    q.push('lang=' + encodeURIComponent(lg.code));
+    location.href = location.pathname + '?' + q.join('&');
   }
 
   /* ---------- carousel ---------- */
@@ -711,7 +737,14 @@
     if (img) img.src = ROOT + s.img;
     var e = document.querySelector('.eyebrow'), t = document.querySelector('.headline');
     if (e) { e.textContent = tr('k.slide.' + state.slide + '.eyebrow'); fitText(e); }
-    if (t) { t.textContent = tr('k.slide.' + state.slide + '.title'); fitText(t); }
+    if (t) {
+      /* CJK / Thai headlines need a smaller display token to keep natural line breaks. */
+      var dense = state.lang === 'ja' || state.lang === 'ko' || state.lang === 'th';
+      document.documentElement.style.setProperty('--k-fs-display', dense ? '64px' : '76px');
+      t.dataset.i18nFs = dense ? '64' : '76';
+      t.textContent = tr('k.slide.' + state.slide + '.title');
+      fitText(t);
+    }
     var dots = document.querySelectorAll('#dots .dot');
     for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('active', i === state.slide);
   }
@@ -833,7 +866,7 @@
             e.stopPropagation(); bump(); ensureCustom();
             state.custom[g] = i; save();
             L.classList.add('opts-active'); paintOptionSelection(); paintPrice();
-            toast(tr('k.toast.opt', { K: tr(optSchema()[g].grp), V: i + 1 }));
+            toast(tr('k.toast.opt', { K: tr(optSchema()[g].grp), V: tr(optSchema()[g].opts[i]) }));
           };
         })(g, i);
         L.appendChild(d);
@@ -843,12 +876,12 @@
   /* English text must never be clipped: step the type down 24 → 20 → 18 px,
      then allow two lines inside the 52 px chip. No ellipsis, ever. */
   function fitOptionLabel(sp) {
-    var sizes = [24, 20, 18], box = sp.parentElement;
+    var sizes = [24, 20, 18, 16], box = sp.parentElement;
     for (var s = 0; s < sizes.length; s++) {
       sp.style.fontSize = sizes[s] + 'px';
       if (sp.scrollWidth <= box.clientWidth - 10 && sp.scrollHeight <= box.clientHeight - 2) return;
     }
-    sp.style.fontSize = '18px';
+    sp.style.fontSize = '16px';
   }
   function paintOptionLabels() {
     if (SCREEN !== '05-custom') return;
@@ -897,7 +930,7 @@
      (1:1 image at 241, radius 22, 19px gutters) so three rows fit above the
      fixed cart strip at y=1659. The artboard top (0..495) is untouched. */
   var G30_TOP = 8, G30_TAIL = 480;
-  var G30_BADGES = ['Most Popular', 'Top Pick', 'Featured'];
+  var G30_BADGES = ['k.badge.0', 'k.badge.1', 'k.badge.2'];
   var G30_SEC_TOP = {};      // category -> y offset inside #k-grid30
   var G30_LAST_TOP = 0;      // last section's offset, drives the scroll ceiling
   var GRID_LIST = [];        // flat product list in display order
@@ -930,13 +963,13 @@
     GRID_LIST = [];
     sections.forEach(function (s) { GRID_LIST = GRID_LIST.concat(s.list); });
 
-    var html = '<div class="k-g30-head k-g30-all"><span>ALL DRINKS</span><span>' +
-      GRID_LIST.length + ' ITEMS</span></div>';
+    var html = '<div class="k-g30-head k-g30-all"><span>' + tr('k.grid.all') +
+      '</span><span>' + tr('k.grid.items', { N: GRID_LIST.length }) + '</span></div>';
     var slot = 0;
     sections.forEach(function (s) {
       html += '<div class="k-g30-sec" data-sec="' + s.cat + '">' +
-        '<div class="k-g30-head"><span>' + s.cat + '</span><span>' +
-        s.list.length + ' ITEMS</span></div>';
+        '<div class="k-g30-head"><span>' + catLabel(s.cat) + '</span><span>' +
+        tr('k.grid.items', { N: s.list.length }) + '</span></div>';
       var from = 0;
       s.rows.forEach(function (count) {
         /* Single-product categories stay left aligned (layout table, row 1);
@@ -947,9 +980,9 @@
           var p = s.list[from + k];
           html += '<div class="k-g30-card" data-g30="' + slot + '">' +
             '<div class="k-g30-img" style="background-image:url(' + ROOT + p.card + ')"></div>' +
-            '<div class="k-g30-badge">' + G30_BADGES[slot % 3] + '</div>' +
+            '<div class="k-g30-badge">' + tr(G30_BADGES[slot % 3]) + '</div>' +
             '<div class="k-g30-info">' +
-              '<div class="k-g30-name">' + p.name + '</div>' +
+              '<div class="k-g30-name">' + tr('p.' + p.id) + '</div>' +
               '<div class="k-g30-price" data-nolang="1">' + money(DEFAULT_PRICE) + '</div>' +
             '</div></div>';
           slot++;
@@ -959,7 +992,7 @@
       });
       html += '</div>';
     });
-    html += '<div class="k-g30-foot">END OF MENU</div>';
+    html += '<div class="k-g30-foot">' + tr('k.grid.end') + '</div>';
     wrap.innerHTML = html;
     host.appendChild(wrap);
     /* Tail whitespace lets even the last category scroll up to the top.
@@ -972,7 +1005,7 @@
     G30_LAST_TOP = secs.length ? secs[secs.length - 1].offsetTop : 0;
     GRID30_H = G30_TOP + wrap.offsetHeight + G30_TAIL;
     host.style.height = GRID30_H + 'px';
-    wrap.querySelectorAll('.k-g30-name').forEach(function (e) { fitText(e); });
+    wrap.querySelectorAll('.k-g30-name').forEach(fitG30Name);
     var cards = wrap.querySelectorAll('.k-g30-card');
     for (var i = 0; i < cards.length; i++) {
       (function (n) {
