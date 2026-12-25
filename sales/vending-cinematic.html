@@ -11,9 +11,9 @@
   body { background: #101011; color: #d8d8d8; display: flex; flex-direction: column;
          align-items: center; justify-content: center; gap: 12px; padding: 14px;
          font: 13px/1.4 -apple-system, "Helvetica Neue", Arial, sans-serif; }
-  canvas { display: block; width: min(100vw - 28px, (100vh - 100px) * 16 / 9); height: auto;
+  canvas { display: block; width: min(100vw - 28px, (100vh - 28px) * 16 / 9); height: auto;
            aspect-ratio: 16/9; box-shadow: 0 20px 80px rgba(0,0,0,.85), 0 0 0 1px #3a3a3a; }
-  #ui { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; width: min(900px, 96vw); }
+  #ui { display: none; }
   button { background: #1b1b1d; color: #e6e6e6; border: 1px solid #3a3a3c; border-radius: 6px;
            padding: 7px 13px; cursor: pointer; font-size: 12px; letter-spacing: .04em; }
   button:hover { background: #2a2a2d; }
@@ -172,8 +172,18 @@ function leaf(x, y, w, h, p, oldDraw, newDraw, opt = {}) {
    Within each cell the order is strict and sequential; sections still
    overlap in waves because the full board has ~1400 cells.
    ================================================================== */
-const CHARS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-";
-const wheelSteps = (ch) => { const i=CHARS.indexOf(ch.toUpperCase()); return i<0?0:i; };
+const SEG = new Intl.Segmenter("any",{granularity:"grapheme"});
+const graphemes = (s) => Array.from(SEG.segment(s), x=>x.segment);
+const WHEELS = {};
+function wheelFor(lang){
+  if(WHEELS[lang]) return WHEELS[lang];
+  const c=COPY[lang], set=[" "];
+  const add=s=>graphemes(s).forEach(g=>{ if(!set.includes(g)) set.push(g); });
+  add(c.title); c.lines.forEach(add); c.headers.forEach(add); add(c.help); add(c.dest);
+  c.products.forEach(add); c.destNames.forEach(add); add("0123456789.-");
+  WHEELS[lang]=set; return set;
+}
+const wheelSteps = (ch,lang) => { const i=wheelFor(lang).indexOf(ch); return i<0?0:i; };
 function wheelLeaf(x, y, w, h, p, steps, drawLeaf, opt = {}) {
   const mid = y+h/2;
   leafSurface(x,y,w,h,opt.bg);
@@ -188,10 +198,22 @@ function wheelLeaf(x, y, w, h, p, steps, drawLeaf, opt = {}) {
   else { part(fn, y, mid, y, 1); part(fn, mid, y+h, mid, 2*ph-1); }
   leafFx(x,y,w,h,ph);
 }
-function charFn(ch, color, size, x, y, w, h) {
-  return () => { ctx.font = `${size}px ${MONO}`; ctx.fillStyle = color;
-                 ctx.textAlign = "center"; ctx.textBaseline = "middle";
-                 ctx.fillText(ch, x+w/2, y+h/2+1); };
+function charFn(ch, color, size, x, y, w, h, bold=false) {
+  return () => {
+    const thai = /[\u0E00-\u0E7F]/.test(ch), cjk = /[\u3400-\u9FFF\uF900-\uFAFF]/.test(ch);
+    const font = thai ? `${bold?"bold ":""}${Math.round(size*.72)}px "Thonburi","Sukhumvit Set",sans-serif`
+                : cjk  ? `${bold?"bold ":""}${Math.round(size*.80)}px "PingFang TC","Heiti TC","Songti TC",sans-serif`
+                : `${bold?"bold ":""}${size}px ${MONO}`;
+    ctx.font = font; ctx.fillStyle = color;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(ch, x+w/2, y+h/2+1);
+  };
+}
+function fitText(s,x,y,size,maxW,family,color,align="left",bold=false){
+  let fs=size;
+  ctx.font=`${bold?"bold ":""}${fs}px ${family}`;
+  while(ctx.measureText(s).width>maxW && fs>10){ fs-=1; ctx.font=`${bold?"bold ":""}${fs}px ${family}`; }
+  text(s,x,y,`${bold?"bold ":""}${fs}px ${family}`,color,align);
 }
 function emptyFn() { return () => {}; }
 
@@ -289,7 +311,148 @@ function iceBlock(x,y,s,a){
   ctx.lineTo(x+s*.1,y+s); ctx.closePath(); ctx.fill();
   ctx.strokeStyle="rgba(255,255,255,.6)"; ctx.lineWidth=1; ctx.stroke(); ctx.restore();
 }
-function drawStaticChrome(){
+/* ==================================================================
+   DESTINATION / LANGUAGE FLAP BOARD (7 destinations, left of HELP)
+   ================================================================== */
+const LANGS = [
+  { code:"en", label:"EN" },
+  { code:"fr", label:"FR" },
+  { code:"es", label:"ES" },
+  { code:"it", label:"IT" },
+  { code:"de", label:"DE" },
+  { code:"th", label:"TH" },
+  { code:"zh", label:"ZH" }
+];
+const COPY = {
+  en: {
+    title:"DRINKS  VENDING  MACHINE", lines:["REFRESH NOW","COLD DRINKS"],
+    headers:["NO.","PRODUCT","PRICE"], help:"? HELP ?", dest:"DESTINATION",
+    destNames:["UNITED KINGDOM","FRANCE","SPAIN","ITALY","GERMANY","THAILAND","CHINA"],
+    products:["PEPSI","COCA-COLA","SPRITE","FANTA ORANGE","7UP","RED BULL","STING","MIRINDA",
+      "AQUAFINA","DASANI","POCARI SWEAT","C2 GREEN TEA","OOLONG TEA","MATCHA LATTE","COFFEE LATTE",
+      "BLACK COFFEE","MILK TEA","TH TRUE MILK","YOMILK","VINAMILK","TROPICANA","MINUTE MAID","SUNTORY TEA","REVIVE"]
+  },
+  fr: {
+    title:"DISTRIBUTEUR DE BOISSONS", lines:["RAFRAÎCHISSEZ-VOUS","BOISSONS FRAÎCHES"],
+    headers:["N°","PRODUIT","PRIX"], help:"? AIDE ?", dest:"DESTINATION",
+    destNames:["ROYAUME-UNI","FRANCE","ESPAGNE","ITALIE","ALLEMAGNE","THAÏLANDE","CHINE"],
+    products:["PEPSI","COCA-COLA","SPRITE","FANTA ORANGE","7UP","RED BULL","STING","MIRINDA",
+      "AQUAFINA","DASANI","POCARI SWEAT","C2 THÉ VERT","THÉ OOLONG","MATCHA LATTE","CAFÉ LATTE",
+      "CAFÉ NOIR","THÉ AU LAIT","TH TRUE MILK","YOMILK","VINAMILK","TROPICANA","MINUTE MAID","SUNTORY THÉ","REVIVE"]
+  },
+  es: {
+    title:"MÁQUINA DE BEBIDAS", lines:["REFRESCA AHORA","BEBIDAS FRÍAS"],
+    headers:["N.º","PRODUCTO","PRECIO"], help:"? AYUDA ?", dest:"DESTINO",
+    destNames:["REINO UNIDO","FRANCIA","ESPAÑA","ITALIA","ALEMANIA","TAILANDIA","CHINA"],
+    products:["PEPSI","COCA-COLA","SPRITE","FANTA NARANJA","7UP","RED BULL","STING","MIRINDA",
+      "AQUAFINA","DASANI","POCARI SWEAT","C2 TÉ VERDE","TÉ OOLONG","MATCHA LATTE","CAFÉ CON LECHE",
+      "CAFÉ SOLO","TÉ CON LECHE","TH TRUE MILK","YOMILK","VINAMILK","TROPICANA","MINUTE MAID","TÉ SUNTORY","REVIVE"]
+  },
+  it: {
+    title:"DISTRIBUTORE DI BEVANDE", lines:["RINFRESCA ORA","BEVANDE FREDDE"],
+    headers:["N.","PRODOTTO","PREZZO"], help:"? AIUTO ?", dest:"DESTINAZIONE",
+    destNames:["REGNO UNITO","FRANCIA","SPAGNA","ITALIA","GERMANIA","THAILANDIA","CINA"],
+    products:["PEPSI","COCA-COLA","SPRITE","FANTA ARANCIA","7UP","RED BULL","STING","MIRINDA",
+      "AQUAFINA","DASANI","POCARI SWEAT","C2 TÈ VERDE","TÈ OOLONG","MATCHA LATTE","CAFFÈ LATTE",
+      "CAFFÈ NERO","TÈ CON LATTE","TH TRUE MILK","YOMILK","VINAMILK","TROPICANA","MINUTE MAID","TÈ SUNTORY","REVIVE"]
+  },
+  de: {
+    title:"GETRÄNKEAUTOMAT", lines:["JETZT ERFRISCHEN","KALTE GETRÄNKE"],
+    headers:["NR.","PRODUKT","PREIS"], help:"? HILFE ?", dest:"ZIEL",
+    destNames:["VEREINIGTES KÖNIGREICH","FRANKREICH","SPANIEN","ITALIEN","DEUTSCHLAND","THAILAND","CHINA"],
+    products:["PEPSI","COCA-COLA","SPRITE","FANTA ORANGE","7UP","RED BULL","STING","MIRINDA",
+      "AQUAFINA","DASANI","POCARI SWEAT","C2 GRÜNER TEE","OOLONG-TEE","MATCHA-LATTE","MILCHKAFFEE",
+      "SCHWARZKAFFEE","MILCHTEE","TH TRUE MILK","YOMILK","VINAMILK","TROPICANA","MINUTE MAID","SUNTORY-TEE","REVIVE"]
+  },
+  th: {
+    title:"เครื่องจำหน่ายเครื่องดื่ม", lines:["สดชื่นเลย","เครื่องดื่มเย็น"],
+    headers:["ลำดับ","สินค้า","ราคา"], help:"? ช่วยเหลือ ?", dest:"ปลายทาง",
+    destNames:["สหราชอาณาจักร","ฝรั่งเศส","สเปน","อิตาลี","เยอรมนี","ไทย","จีน"],
+    products:["เป๊ปซี่","โคคา-โคลา","สไปรต์","แฟนต้า ส้ม","เซเว่นอัพ","เรดบูล","สติ้ง","มิรินด้า",
+      "อควาฟินา","ดาซานี","โปคารี สเวต","C2 ชาเขียว","ชาอู่หลง","มัตชะลาเต้","กาแฟลาเต้",
+      "กาแฟดำ","ชานม","ทีเอช ทรู มิลค์","โยมิลค์","วินามิลค์","ทรอปิคานา","มินท์เมด","ชาซันโทรี","รีไวฟ์"]
+  },
+  zh: {
+    title:"飲料自動販賣機", lines:["即刻清爽","冰涼飲品"],
+    headers:["編號","商品","價格"], help:"? 幫助 ?", dest:"目的地",
+    destNames:["英國","法國","西班牙","意大利","德國","泰國","中國"],
+    products:["百事可樂","可口可樂","雪碧","芬達柳橙","七喜","紅牛","斯汀","美年達",
+      "純水樂","達沙尼","寶礦力水特","C2 綠茶","烏龍茶","抹茶拿鐵","咖啡拿鐵",
+      "黑咖啡","奶茶","TH 鮮奶","優米克","維納牛奶","純果樂","美汁源","三得利茶","瑞維夫"]
+  }
+};
+const LANG_X0 = 1124, LANG_Y0 = 76, LANG_W = 72, LANG_H = 42, LANG_GAP = 6;
+let activeLang = LANGS.some(l=>l.code===q.get("lang")) ? q.get("lang") : "en";
+let langFlip = null;
+function star(cx,cy,r,rot=-Math.PI/2){
+  ctx.beginPath();
+  for(let i=0;i<10;i++){ const a=rot+i*Math.PI/5, rr=i%2?r*.382:r;
+    const px=cx+Math.cos(a)*rr, py=cy+Math.sin(a)*rr;
+    i?ctx.lineTo(px,py):ctx.moveTo(px,py); }
+  ctx.closePath(); ctx.fill();
+}
+function drawFlag(code,x,y,w,h){
+  ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+  if(code==="fr"){
+    ctx.fillStyle="#002395"; ctx.fillRect(x,y,w/3,h);
+    ctx.fillStyle="#ffffff"; ctx.fillRect(x+w/3,y,w/3,h);
+    ctx.fillStyle="#ED2939"; ctx.fillRect(x+2*w/3,y,w/3,h);
+  }else if(code==="es"){
+    ctx.fillStyle="#AA151B"; ctx.fillRect(x,y,w,h);
+    ctx.fillStyle="#F1BF00"; ctx.fillRect(x,y+h*.25,w,h*.5);
+    ctx.fillStyle="#AA151B"; ctx.fillRect(x+w*.20,y+h*.36,w*.10,h*.28);
+    ctx.fillStyle="#F1BF00"; ctx.fillRect(x+w*.22,y+h*.40,w*.06,h*.20);
+  }else if(code==="it"){
+    ctx.fillStyle="#009246"; ctx.fillRect(x,y,w/3,h);
+    ctx.fillStyle="#ffffff"; ctx.fillRect(x+w/3,y,w/3,h);
+    ctx.fillStyle="#CE2B37"; ctx.fillRect(x+2*w/3,y,w/3,h);
+  }else if(code==="de"){
+    ctx.fillStyle="#000000"; ctx.fillRect(x,y,w,h/3);
+    ctx.fillStyle="#DD0000"; ctx.fillRect(x,y+h/3,w,h/3);
+    ctx.fillStyle="#FFCE00"; ctx.fillRect(x,y+2*h/3,w,h/3);
+  }else if(code==="th"){
+    ctx.fillStyle="#A51931"; ctx.fillRect(x,y,w,h);
+    ctx.fillStyle="#F4F5F8"; ctx.fillRect(x,y+h*.16,w,h*.16);
+    ctx.fillStyle="#2D2A4A"; ctx.fillRect(x,y+h*.32,w,h*.36);
+    ctx.fillStyle="#F4F5F8"; ctx.fillRect(x,y+h*.68,w,h*.16);
+  }else if(code==="zh"){
+    ctx.fillStyle="#DE2910"; ctx.fillRect(x,y,w,h);
+    ctx.fillStyle="#FFDE00";
+    star(x+w*.18,y+h*.28,h*.20);
+    star(x+w*.38,y+h*.14,h*.065);
+    star(x+w*.46,y+h*.28,h*.065);
+    star(x+w*.46,y+h*.46,h*.065);
+    star(x+w*.38,y+h*.58,h*.065);
+  }else{
+    ctx.fillStyle="#012169"; ctx.fillRect(x,y,w,h);
+    ctx.strokeStyle="#ffffff"; ctx.lineWidth=h*.22;
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+w,y+h); ctx.moveTo(x+w,y); ctx.lineTo(x,y+h); ctx.stroke();
+    ctx.strokeStyle="#C8102E"; ctx.lineWidth=h*.09;
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+w,y+h); ctx.moveTo(x+w,y); ctx.lineTo(x,y+h); ctx.stroke();
+    ctx.fillStyle="#ffffff"; ctx.fillRect(x+w*.38,y,w*.24,h); ctx.fillRect(x,y+h*.36,w,h*.28);
+    ctx.fillStyle="#C8102E"; ctx.fillRect(x+w*.44,y,w*.12,h); ctx.fillRect(x,y+h*.42,w,h*.16);
+  }
+  ctx.restore();
+  ctx.strokeStyle="rgba(255,255,255,.28)"; ctx.lineWidth=1; ctx.strokeRect(x+.5,y+.5,w-1,h-1);
+}
+function paintLangFace(lang,x,y,w,h,on){
+  ctx.fillStyle=on?YELLOW:"#151515"; ctx.fillRect(x,y,w,h);
+  drawFlag(lang.code,x+7,y+11,28,20);
+  text(lang.label,x+42,y+22,`bold 15px ${MONO}`,on?"#151515":"#c9c6be");
+  ctx.fillStyle=on?"rgba(0,0,0,.22)":"rgba(0,0,0,.55)"; ctx.fillRect(x+1,y+h/2,w-2,1);
+}
+function drawLangBoard(){
+  const c=COPY[activeLang]||COPY.en;
+  const idx=LANGS.findIndex(l=>l.code===activeLang);
+  fitText(c.dest,LANG_X0,64,11,180,SANS,"#8f8d85");
+  fitText(c.destNames[idx<0?0:idx],LANG_X0+LANGS.length*(LANG_W+LANG_GAP)-LANG_GAP,64,11,380,SANS,YELLOW,"right");
+  LANGS.forEach((l,i)=>{
+    const x=LANG_X0+i*(LANG_W+LANG_GAP);
+    paintLangFace(l,x,LANG_Y0,LANG_W,LANG_H,l.code===activeLang);
+  });
+}
+function drawStaticChrome(lang){
+  const c=COPY[lang]||COPY.en;
   ctx.fillStyle=BG; ctx.fillRect(0,0,W,H);
   // top status bar
   ctx.fillStyle="#1e1e1e"; ctx.fillRect(0,0,W,60);
@@ -307,10 +470,11 @@ function drawStaticChrome(){
   // section title
   drawPlane(60,101,.72,YELLOW);
   ctx.fillStyle=YELLOW; ctx.fillRect(42,120,48,3);
-  text("DRINKS  VENDING  MACHINE",116,100,`bold 47px ${SANS}`,WARM);
+  fitText(c.title,116,100,47,940,SANS,WARM,"left",true);
   ctx.strokeStyle="rgba(255,255,255,.28)"; ctx.lineWidth=1;
   ctx.strokeRect(1690,76,192,42);
-  text("? HELP ?",1786,98,`19px ${MONO}`,"#c9c6be","center");
+  fitText(c.help,1786,98,19,170,SANS,"#c9c6be","center",true);
+  drawLangBoard();
 
   // banner chassis
   const g = ctx.createLinearGradient(0,148,0,308);
@@ -330,9 +494,9 @@ function drawStaticChrome(){
 
   // column captions
   for(const x0 of COL_X){
-    text("NO.",x0+NO_X+10,346,`bold 17px ${MONO}`,YELLOW);
-    text("PRODUCT",x0+PROD_X+10,346,`17px ${MONO}`,WARM);
-    text("PRICE",x0+PRICE_X+10,346,`bold 17px ${MONO}`,YELLOW);
+    fitText(c.headers[0],x0+NO_X+10,346,17,54,SANS,YELLOW,"left",true);
+    fitText(c.headers[1],x0+PROD_X+10,346,17,530,SANS,WARM);
+    fitText(c.headers[2],x0+PRICE_X+10,346,17,190,SANS,YELLOW,"left",true);
     ctx.fillStyle="rgba(255,255,255,.13)"; ctx.fillRect(x0,362,900,1);
   }
   // footer arrows + page dots
@@ -359,13 +523,16 @@ function overlay(frameIndex){
 }
 
 /* row painter: every character and the beverage image are independent leaves */
-function drawRow(spec, x0, rowY, t, sec, rowIndex, colIndex){
-  const [no,name,price] = spec;
+const cellsOf=(s,n)=>{ const a=graphemes(s).slice(0,n); while(a.length<n)a.push(" "); return a; };
+function drawRow(spec, x0, rowY, t, sec, rowIndex, colIndex, lang){
+  const [no,,price] = spec;
+  const name = (COPY[lang]||COPY.en).products[Number(no)-1] || spec[1];
+  const wheel = wheelFor(lang);
   const y = rowY + (RH-FH)/2;
   const fields = [
-    { str: no.padEnd(2," ").slice(0,2), x: x0+NO_X, n:2, color:YELLOW, size:32, cw:CW },
-    { str: name.padEnd(PROD_CH," ").slice(0,PROD_CH), x: x0+PROD_X, n:PROD_CH, color:WARM, size:32, cw:CW },
-    { str: price.padEnd(PRICE_CH," ").slice(0,PRICE_CH), x: x0+PRICE_X, n:PRICE_CH, color:YELLOW, size:32, cw:CW },
+    { str: cellsOf(no,2), x: x0+NO_X, n:2, color:YELLOW, size:32, cw:CW },
+    { str: cellsOf(name,PROD_CH), x: x0+PROD_X, n:PROD_CH, color:WARM, size:32, cw:CW },
+    { str: cellsOf(price,PRICE_CH), x: x0+PRICE_X, n:PRICE_CH, color:YELLOW, size:32, cw:CW },
   ];
   // row background groove
   ctx.fillStyle="rgba(0,0,0,.28)"; ctx.fillRect(x0,rowY,900,RH);
@@ -378,8 +545,8 @@ function drawRow(spec, x0, rowY, t, sec, rowIndex, colIndex){
       const globalK = (f.x - (x0+NO_X))/CW + k;
       const delay = sec.start + rowIndex*sec.rowStep + globalK*sec.charStep + colIndex*0.02;
       const p = Math.max(0,Math.min(1,(t-delay)/sec.dur));
-      const steps = wheelSteps(f.str[k]);
-      wheelLeaf(x,y,f.cw,FH,p,steps,(i)=>charFn(CHARS[i],f.color,f.size,x,y,f.cw,FH)());
+      const steps = wheelSteps(f.str[k],lang);
+      wheelLeaf(x,y,f.cw,FH,p,steps,(i)=>charFn(wheel[i],f.color,f.size,x,y,f.cw,FH)());
     }
   }
   // beverage image: a 3-leaf picture wheel (blank -> faded print -> full product)
@@ -395,17 +562,21 @@ function drawRow(spec, x0, rowY, t, sec, rowIndex, colIndex){
 }
 
 /* banner: two rows of large flaps */
-function drawBanner(t){
-  const lines=[["REFRESH NOW",WARM],["COLD DRINKS",YELLOW]];
+function drawBanner(t,lang){
+  const c=COPY[lang]||COPY.en, wheel=wheelFor(lang);
+  const lines=[[c.lines[0],WARM],[c.lines[1],YELLOW]];
+  const totalW=BANNER_CH*BANNER_CW;
   for(let r=0;r<2;r++){
     const [s,color]=lines[r];
-    const str=s.padEnd(BANNER_CH," ").slice(0,BANNER_CH);
-    for(let k=0;k<BANNER_CH;k++){
-      const x=BANNER_X+k*BANNER_CW, y=BANNER_Y[r];
+    const arr=graphemes(s).slice(0,20);
+    const n=Math.max(BANNER_CH,arr.length), cw=totalW/n, fs=Math.min(48,Math.round(cw*1.05));
+    const str=cellsOf(s,n);
+    for(let k=0;k<n;k++){
+      const x=BANNER_X+k*cw, y=BANNER_Y[r];
       const delay=SEC.banner.start+r*SEC.banner.rowStep+k*SEC.banner.charStep;
       const p=Math.max(0,Math.min(1,(t-delay)/SEC.banner.dur));
-      wheelLeaf(x,y,BANNER_CW,BANNER_FH,p,wheelSteps(str[k]),
-        (i)=>charFn(CHARS[i],color,48,x,y,BANNER_CW,BANNER_FH)(),{bg:"#101010"});
+      wheelLeaf(x,y,cw,BANNER_FH,p,wheelSteps(str[k],lang),
+        (i)=>charFn(wheel[i],color,fs,x,y,cw,BANNER_FH)(),{bg:"#101010"});
     }
   }
 }
@@ -439,11 +610,11 @@ function drawWarmup(t){
    ================================================================== */
 function drawFrame(t, frameIndex=0){
   t=Math.max(0,Math.min(DURATION-1e-6,t));
-  drawStaticChrome();
-  drawBanner(t);
+  drawStaticChrome(activeLang);
+  drawBanner(t,activeLang);
   for(let r=0;r<12;r++){
-    drawRow(LEFT[r],COL_X[0],ROW_Y0+r*RH,t,SEC.left,r,0);
-    drawRow(RIGHT[r],COL_X[1],ROW_Y0+r*RH,t,SEC.right,r,1);
+    drawRow(LEFT[r],COL_X[0],ROW_Y0+r*RH,t,SEC.left,r,0,activeLang);
+    drawRow(RIGHT[r],COL_X[1],ROW_Y0+r*RH,t,SEC.right,r,1,activeLang);
   }
   drawWarmup(t);
   overlay(frameIndex);
@@ -465,13 +636,12 @@ function clack(vol=.2){
   src.connect(bp).connect(g).connect(audioCtx.destination); src.start();
 }
 function fmt(s){return `00:${String(Math.floor(s)).padStart(2,"0")}`;}
-const currentT=(now)=>Math.min(DURATION,(now-startAt)/1000+offset);
+const currentT=(now)=>(((now-startAt)/1000+offset)%DURATION+DURATION)%DURATION;
 function loop(now){
   const t=currentT(now);
   drawFrame(t,Math.floor(t*FPS));
   if(t>=1.1&&t<8){ const beat=Math.floor((t-1.1)/.19); if(beat!==lastBeat){lastBeat=beat;clack(.13);} }
   seek.value=Math.round(t*1000); timeLabel.textContent=`${fmt(t)} / 00:10`;
-  if(t>=DURATION){playing=false;offset=DURATION;return;}
   raf=requestAnimationFrame(loop);
 }
 function play(){ if(playing)return; if(offset>=DURATION)offset=0;
@@ -488,12 +658,28 @@ document.getElementById("sound").onclick=(e)=>{ soundOn=!soundOn;
 document.getElementById("frame").onclick=()=>{ const a=document.createElement("a");
   a.download=`cinematic-${Math.floor(offset)}s.png`; a.href=canvas.toDataURL("image/png"); a.click(); };
 seek.oninput=()=>{pause();setT(Number(seek.value)/1000);};
+canvas.addEventListener("click",e=>{
+  const r=canvas.getBoundingClientRect();
+  const x=(e.clientX-r.left)/r.width*W, y=(e.clientY-r.top)/r.height*H;
+  if(y<LANG_Y0||y>LANG_Y0+LANG_H)return;
+  const i=Math.floor((x-LANG_X0)/(LANG_W+LANG_GAP));
+  if(i<0||i>=LANGS.length)return;
+  if(x-LANG_X0-i*(LANG_W+LANG_GAP)>LANG_W)return;
+  const l=LANGS[i];
+  if(l.code===activeLang)return;
+  // 打断当前播放，用新语言从 0 秒重新开始
+  langFlip=null; activeLang=l.code; clack(.2);
+  offset=0; startAt=performance.now(); lastBeat=-1;
+  drawFrame(0,0);
+  if(!playing)play();
+});
 
 window.__renderFrame=(t,fi)=>{drawFrame(t,fi);return canvas.toDataURL("image/jpeg",0.95);};
 window.__meta={W,H,DURATION,FPS,products:PRODUCTS.length,sections:SEC,engine:"WHEEL STEPPING / SCHEME 01"};
 window.__ready=true;
 const _t=Number(q.get("t"));
 const _t0=Number.isFinite(_t)&&_t>0?_t:0;
+offset=_t0;
 drawFrame(_t0,Math.floor(_t0*FPS));
 if(!isExport){raf=requestAnimationFrame(loop);}
 </script>

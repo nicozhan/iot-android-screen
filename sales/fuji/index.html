@@ -1616,7 +1616,6 @@
           <button class="page-nav next" id="pageNextButton" type="button" data-i18n-aria="nextPage" aria-label="次のページ">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
           </button>
-          <span class="page-summary"><span id="pageSummary">1 / 1</span>　<span id="visibleCount">6商品</span></span>
         </div>
       </div>
 
@@ -2648,7 +2647,6 @@
     const productStage = document.getElementById("productStage");
     const productTrack = document.getElementById("productTrack");
     const pageNumbers = document.getElementById("pageNumbers");
-    const pageSummary = document.getElementById("pageSummary");
     const slidePrev = document.getElementById("slidePrev");
     const slideNext = document.getElementById("slideNext");
     const pagePrevButton = document.getElementById("pagePrevButton");
@@ -2657,7 +2655,6 @@
     const adState = document.getElementById("adState");
     const strikeToggle = document.getElementById("strikeToggle");
     const strikeState = document.getElementById("strikeState");
-    const visibleCount = document.getElementById("visibleCount");
     const cartPanel = document.getElementById("cartPanel");
     const openCartButton = document.getElementById("openCart");
     const cartItems = document.getElementById("cartItems");
@@ -2734,8 +2731,6 @@
       slideNext.disabled = current >= pages - 1;
       pagePrevButton.disabled = current <= 0;
       pageNextButton.disabled = current >= pages - 1;
-      pageSummary.textContent = t("pageOf", { current: current + 1, total: pages });
-      visibleCount.textContent = t("items", { n: shown });
 
       pageNumbers.querySelectorAll("[data-page]").forEach(button => {
         const active = Number(button.dataset.page) === current;
